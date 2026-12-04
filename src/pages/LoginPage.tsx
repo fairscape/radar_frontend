@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SignInProvider } from '../api/endpoints/auth';
 import { clearTabSignedOut, EMAIL_RE, isTabSignedOut, setUserEmail } from '../lib/userEmail';
 import { Button, Field, Icon, Input } from '../ui';
+import { ReportLink } from '../ui/ReportProblem';
 
 /**
  * ``providers``: one sign-in link per provider to the backend's
@@ -56,8 +57,8 @@ export function LoginPage({ providers = [], expired = false }: { providers?: Sig
   return (
     <div className="login">
       <section className="login-pitch">
-        <div className="row" style={{ gap: 10 }}>
-          <span className="brand-mark"><Icon name="radar" size={16} /></span>
+        <div className="row login-brand">
+          <span className="brand-mark"><Icon name="radar" size={34} /></span>
           <span className="brand-name">BioXplorer</span>
         </div>
         <h1>New papers, scored against the ones you already care about.</h1>
@@ -105,6 +106,8 @@ export function LoginPage({ providers = [], expired = false }: { providers?: Sig
               <a href="/about" className="linklike">About BioXplorer</a>
               {' · '}
               <a href="/privacy" className="linklike">What BioXplorer keeps about you</a>
+              {' · '}
+              <ReportLink page="Sign in" />
             </p>
           </div>
         ) : (

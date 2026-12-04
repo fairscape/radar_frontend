@@ -435,6 +435,12 @@ input[type='range'].range { width: 100%; accent-color: var(--accent); cursor: po
 .login { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
 .login-pitch { padding: 56px 64px; display: flex; flex-direction: column; justify-content: center; gap: 22px; background: var(--bg-panel); border-right: 1px solid var(--line); }
 .login-pitch h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+/* The sign-in page's logo is large on purpose: it is the first thing a new
+   visitor sees. Only here; the sidebar keeps the small one. */
+.login-brand { gap: 16px; }
+.login-brand .brand-mark { width: 60px; height: 60px; border-radius: 15px; }
+.login-brand .brand-mark svg { width: 34px; height: 34px; }
+.login-brand .brand-name { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
 .login-pitch .lede { font-size: 16px; color: var(--fg-2); max-width: 520px; }
 .login-steps { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .login-step { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start; }
@@ -447,7 +453,7 @@ input[type='range'].range { width: 100%; accent-color: var(--accent); cursor: po
 .login-card .lede { color: var(--fg-3); font-size: 13.5px; }
 .login-expired { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--fg); font-size: 13px; line-height: 1.45; }
 .login-expired b { font-weight: 650; }
-@media (max-width: 860px) { .login { grid-template-columns: 1fr; } .login-pitch { padding: 32px 24px; border-right: 0; border-bottom: 1px solid var(--line); } }
+@media (max-width: 860px) { .login { grid-template-columns: 1fr; } .login-pitch { padding: 32px 24px; border-right: 0; border-bottom: 1px solid var(--line); } .login-brand { gap: 12px; } .login-brand .brand-mark { width: 48px; height: 48px; border-radius: 12px; } .login-brand .brand-mark svg { width: 28px; height: 28px; } .login-brand .brand-name { font-size: 26px; } }
 
 /* ==========================================================================
    Feed
@@ -628,6 +634,11 @@ a.interest-card:hover { border-color: var(--accent-line); text-decoration: none;
 .source-option.on { border-color: var(--accent); background: var(--accent-soft); }
 .source-option b { display: block; }
 .source-option span { font-size: 12.5px; color: var(--fg-3); }
+.report-areas { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.report-areas .source-option { padding: 10px 14px; }
+.report-areas .source-option > span > span { display: block; }
+.report-areas .report-repo { margin-top: 4px; font-size: 11.5px; color: var(--fg-4); }
+a.btn:hover { text-decoration: none; }
 .pick-list { max-height: 380px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 10px; background: var(--bg-panel); }
 .pick-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; cursor: pointer; }
 .pick-row > * { min-width: 0; }

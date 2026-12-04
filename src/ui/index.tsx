@@ -456,6 +456,15 @@ export function Tabs<T extends string>({
 
 // --- Dialog + confirm -------------------------------------------------------
 
+/** A modal dialog is open (Dialog, the confirm). A page's own keyboard
+ *  shortcuts listen on window and must stand down then: with the Report
+ *  dialog open on the Feed, ArrowDown moved focus to a card behind it and
+ *  `x` dismissed that unseen paper (review H2, record 40). */
+export function modalOpen(): boolean {
+  return typeof document !== 'undefined' && document.querySelector('[aria-modal="true"]') != null;
+}
+
+
 export function Dialog({
   open,
   title,

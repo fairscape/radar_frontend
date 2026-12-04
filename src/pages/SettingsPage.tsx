@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useBackendHealth } from '../api/hooks';
 import { getMe, updateMe, type User } from '../api/endpoints/users';
+import { ReportProblemDialog } from '../ui/ReportProblem';
 import { errorMessage } from '../lib/format';
 import { setThemePref, useTheme, type ThemePref } from '../lib/theme';
 import { addLeaveGuard, paths } from '../lib/router';
@@ -18,6 +19,7 @@ export function SettingsPage() {
   const [user, setUser] = useState<User | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mailto, setMailto] = useState('');
+  const [reportOpen, setReportOpen] = useState(false);
   const { pref } = useTheme();
   const health = useBackendHealth();
 
@@ -107,6 +109,12 @@ export function SettingsPage() {
             <div className="row spread"><span>Chat model</span><span className="mono">{health.data.llm_model ?? health.data.ollama_model ?? 'not configured'}{health.data.llm_provider ? ` (${health.data.llm_provider})` : ''}</span></div>
           </div>
         )}
+      </Panel>
+
+      <Panel title="Feedback">
+        <p className="small muted" style={{ marginBottom: 10 }}>Found a bug, or have an idea? Open a GitHub issue or email the team. The flag at the bottom of the sidebar does the same from any page.</p>
+        <Button icon="flag" onClick={() => setReportOpen(true)}>Report a problem or send feedback</Button>
+        <ReportProblemDialog open={reportOpen} onClose={() => setReportOpen(false)} />
       </Panel>
 
       <Panel title="Session">

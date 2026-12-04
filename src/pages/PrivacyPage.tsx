@@ -1,4 +1,5 @@
 import { Link } from '../ui/Link';
+import { ReportLink } from '../ui/ReportProblem';
 
 /**
  * ``/privacy``: what BioXplorer keeps about a person and where it goes.
@@ -36,7 +37,7 @@ export function PrivacyPage() {
       <h2>Deleting</h2>
       <p>You can delete your interests, profiles and Vault papers yourself at any time.</p>
 
-      <p style={{ marginTop: 32 }}><Link href="/">Back to BioXplorer</Link>{' · '}<Link href="/about">About BioXplorer</Link></p>
+      <p style={{ marginTop: 32 }}><Link href="/">Back to BioXplorer</Link>{' · '}<Link href="/about">About BioXplorer</Link>{' · '}<ReportLink /></p>
     </main>
   );
 }

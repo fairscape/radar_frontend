@@ -17,6 +17,20 @@ contains the change. An update that changed only the backend says so.
 
 ---
 
+## v2026.12.04 (2026-12-04 04:31): a larger sign-in logo, and "Report a problem"
+Backend: `v2026.12.04` (no change).
+
+- **Sign-in page**: the BioXplorer logo is much larger: 60 px instead of 26, with the name at 32 px; 48 px and 26 px on a phone. Only on the sign-in page (record 39).
+- **Report a problem** (record 40). It sends nothing through BioXplorer:
+  - A dialog asks what it is (Problem, Feedback, Suggestion) and where it shows up. Each choice names the GitHub repository it goes to:
+    - "The page itself" → `fairscape/radar_frontend`;
+    - "Results, data or sign-in" → `fairscape/radar_backend`;
+    - "Not sure" → `radar_frontend`.
+  - **Open a GitHub issue** opens a pre-filled public issue in a new tab, posted from the reporter's own GitHub account. **Email instead** opens a pre-filled mail to bioxplorerteam@gmail.com.
+  - The pre-filled text holds only the kind, the area, the page's name, the browser, the window size and the time. It never includes the email address, an interest's name or key, or an address. Copies other than bioxplorer.org say "Sent from a test or development copy".
+  - Where to find it: the flag at the foot of the sidebar; Settings → Feedback; and the sign-in page, the "Can't reach the server" page, About and Privacy.
+- **Feed**: while any dialog is open, the keyboard shortcuts (j/k/s/x/o, and Escape for the scan panel) do nothing. Before, ArrowDown in a dialog could move to a card behind it, and `x` dismissed that unseen paper.
+
 ## v2026.11.17 (2026-11-17 19:18): the site is https://bioxplorer.org
 Backend: `v2026.11.17`.
 - The site moved to https://bioxplorer.org; radar.bioxplorer.org is retired. See the backend changelog.

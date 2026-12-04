@@ -12,6 +12,7 @@ import { TERMS } from './lib/terms';
 import { LoginPage, OTHER_TABS_NOTE } from './pages/LoginPage';
 import { AboutPage } from './pages/AboutPage';
 import { PrivacyPage } from './pages/PrivacyPage';
+import { ReportLink } from './ui/ReportProblem';
 import { Shell } from './pages/Shell';
 import { Button, ConfirmHost, Spinner, Toaster } from './ui';
 
@@ -265,6 +266,7 @@ export function App() {
         <p style={{ color: 'var(--fg-3)', margin: 0 }}>{expired ? 'Sign in again to continue.' : 'Sign in to continue.'}</p>
         {!expired && isTabSignedOut() && <p style={{ color: 'var(--fg-3)', margin: 0, maxWidth: 420, textAlign: 'center' }} data-testid="other-tabs-signed-in">{OTHER_TABS_NOTE}</p>}
         <Button variant="primary" onClick={() => { clearTabSignedOut(); window.location.reload(); }}>Sign in</Button>
+        <p className="small" style={{ margin: 0 }}><ReportLink page="Sign in" /></p>
       </Splash>
     );
   } else {
@@ -275,6 +277,7 @@ export function App() {
           {gate.message}
         </p>
         <Button onClick={resolve}>Retry</Button>
+        <p className="small" style={{ margin: 0 }}><ReportLink page="Can't reach the server" /></p>
       </Splash>
     );
   }

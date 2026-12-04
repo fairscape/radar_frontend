@@ -1,6 +1,7 @@
 import { paths } from '../lib/router';
 import { Icon } from '../ui';
 import { Link } from '../ui/Link';
+import { ReportLink } from '../ui/ReportProblem';
 
 /**
  * ``/about``: what BioXplorer is, open without signing in (App renders
@@ -38,6 +39,8 @@ export function AboutPage() {
         <Link href="/">Open BioXplorer</Link>
         {' · '}
         <Link href={paths.privacy}>Privacy</Link>
+        {' · '}
+        <ReportLink />
       </p>
     </main>
   );

@@ -9,7 +9,7 @@ import { TERMS } from '../lib/terms';
 import { toast } from '../lib/toast';
 import { canEdit, VIEW_ONLY_TEXT } from '../lib/writeLease';
 import type { Bucket, Card, CardState, Profile } from '../types/radar';
-import { Badge, Button, Callout, EmptyState, ErrorBox, Field, Icon, Kbd, LoadingRows, NumberInput, Segmented, Select } from '../ui';
+import { Badge, Button, Callout, EmptyState, ErrorBox, Field, Icon, Kbd, LoadingRows, NumberInput, Segmented, Select, modalOpen } from '../ui';
 import { Link } from '../ui/Link';
 import { BucketBadge, InterestName, ScoreValue } from '../ui/domain';
 import { AddInterestCards } from './HomePage';
@@ -221,6 +221,7 @@ export function FeedPage() {
   // Keyboard triage: only when focus is on the list, never in inputs.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (modalOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -420,7 +421,7 @@ function ScanPanel({ profiles, defaultKey, onClose }: { profiles: Profile[]; def
   const already = jobs.find((j) => j.kind === 'scan' && j.profileKey === key && j.status === 'running');
   // Escape closes it, like the dialogs.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !modalOpen()) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);

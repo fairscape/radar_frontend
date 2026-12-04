@@ -10,6 +10,7 @@ import { navigate, paths, type Route } from '../lib/router';
 import { setThemePref, useTheme } from '../lib/theme';
 import { Button, Icon, IconButton, Spinner, Swatch, type IconName } from '../ui';
 import { Link } from '../ui/Link';
+import { ReportProblemDialog } from '../ui/ReportProblem';
 import { JobProgress } from '../ui/domain';
 import { HomePage } from './HomePage';
 import { FeedPage } from './FeedPage';
@@ -98,6 +99,9 @@ const NAV: { name: Route['name']; href: string; label: string; icon: IconName; h
 
 export function Shell({ route, email }: { route: Route; email: string }) {
   const { data: profiles } = useProfiles();
+  // Here, not in the sidebar: the sidebar is sticky, so a dialog inside it
+  // was layered under the page's cards and selects (review H1, record 40).
+  const [reportOpen, setReportOpen] = useState(false);
 
   // An Edit interest closed without saving left its copy behind: this
   // tab's goes when the site opens here anywhere but an edit page (which
@@ -119,7 +123,7 @@ export function Shell({ route, email }: { route: Route; email: string }) {
 
   return (
     <div className="app">
-      <Sidebar route={route} email={email} />
+      <Sidebar route={route} email={email} onReport={() => setReportOpen(true)} />
       <div className="main">
         <ViewOnlyBanner />
         <OpenAlexBanner />
@@ -138,11 +142,12 @@ export function Shell({ route, email }: { route: Route; email: string }) {
         {route.name === 'settings' && <SettingsPage />}
         {route.name === 'notfound' && <NotFoundPage path={route.path} />}
       </div>
+      <ReportProblemDialog open={reportOpen} onClose={() => setReportOpen(false)} />
     </div>
   );
 }
 
-function Sidebar({ route, email }: { route: Route; email: string }) {
+function Sidebar({ route, email, onReport }: { route: Route; email: string; onReport: () => void }) {
   const { data: profiles } = useProfiles();
   const { data: vaultStats } = useVaultStats();
   const { data: researchers } = useResearchers();
@@ -209,6 +214,7 @@ function Sidebar({ route, email }: { route: Route; email: string }) {
           <Icon name="settings" size={15} />
           <span className="truncate">{email}</span>
         </Link>
+        <IconButton icon="flag" label="Report a problem or send feedback" onClick={onReport} />
         <IconButton icon={resolved === 'dark' ? 'sun' : 'moon'} label={resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setThemePref(resolved === 'dark' ? 'light' : 'dark')} />
       </div>
     </aside>
