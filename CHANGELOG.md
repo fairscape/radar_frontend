@@ -17,6 +17,12 @@ contains the change. An update that changed only the backend says so.
 
 ---
 
+## v2026.12.08 (2026-12-08 14:22): try BioXplorer without signing in
+Backend: `v2026.12.08`.
+
+- **Sign-in page**: a "Try it without signing in" card next to Google and Prosopia. "Start a guest session" opens a guest account at once. When the guest card is the only way in, it carries the About, Privacy and Report links.
+- **Guest banner**: at the top of every page, when the guest account expires and how many uploads, scans and researcher imports are left. The sidebar says "Guest session".
+
 ## v2026.12.04 (2026-12-04 04:31): a larger sign-in logo, and "Report a problem"
 Backend: `v2026.12.04` (no change).
 
