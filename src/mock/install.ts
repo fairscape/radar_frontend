@@ -1162,7 +1162,7 @@ export function installMock(): void {
     const url = new URL(urlStr, window.location.origin);
     // No sign-in providers in the mock: the dev email box, as on a
     // header-model backend (it was passed on to whatever the dev proxy reached).
-    if (url.pathname === '/auth/config') return json({ providers: [], signed_in_with: null });
+    if (url.pathname === '/auth/config') return json({ providers: [], signed_in_with: null, guest: null });
     if (!url.pathname.startsWith('/api/')) return realFetch(input, init);
     const method = (init?.method ?? 'GET').toUpperCase();
     const headers = new Headers(init?.headers ?? {});

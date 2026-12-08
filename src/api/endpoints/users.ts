@@ -12,6 +12,15 @@ export interface User {
   email: string;
   mailto: string | null;
   created_at: string | null;
+  /** A guest account's end and use of its limits; absent otherwise. */
+  guest?: GuestStatus | null;
+}
+
+export type GuestAction = 'upload' | 'scan' | 'import';
+export interface GuestStatus {
+  expires_at: string | null;
+  limits: Record<GuestAction, number>;
+  used: Record<GuestAction, number>;
 }
 
 export function getMe(): Promise<User> {

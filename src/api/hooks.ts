@@ -5,7 +5,7 @@ import { getChatHistory, getBackendHealth, getChatProviders } from './endpoints/
 import { getProfileDetail, listDrafts, listProfileFeedback, listProfileRuns, listProfiles } from './endpoints/profiles';
 import { getDailyRadar } from './endpoints/radar';
 import { getResearcher, getResearcherSuggestions, listResearchers } from './endpoints/researchers';
-import { getMyProsopia } from './endpoints/users';
+import { getMe, getMyProsopia } from './endpoints/users';
 import { getTagCounts, getVaultMeta, getVaultStats, listVaultDocs } from './endpoints/vault';
 
 export const keys = {
@@ -25,11 +25,17 @@ export const keys = {
   researcher: (id: number) => `researchers/${id}`,
   researcherSuggestions: (id: number) => `researchers/${id}/suggestions`,
   researcherTopics: (key: string) => `profiles/${key}/researcher-topics`,
+  me: 'users/me',
   myProsopia: 'users/me/prosopia',
   chatHistory: 'chat/history',
   health: 'health',
   providers: 'chat/providers',
 };
+
+/** The signed-in account (``GET /api/users/me``); for a guest, its limits. */
+export function useMe() {
+  return useQuery(keys.me, getMe);
+}
 
 export function useProfiles() {
   return useQuery(keys.profiles, listProfiles);

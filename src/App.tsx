@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, onSessionLost, onWriteRejected } from './api/client';
 import { invalidateAfterRefusal } from './lib/query';
-import { getAuthConfig, SIGN_IN_PROVIDERS, type SignInProvider } from './api/endpoints/auth';
+import { getAuthConfig, SIGN_IN_PROVIDERS, type GuestTerms, type SignInProvider } from './api/endpoints/auth';
 import { getMe } from './api/endpoints/users';
 import { useThemeEffect } from './lib/theme';
 import { clearTabSignedOut, forgetSessionState, getUserEmail, isTabSignedOut, setSignedInWith, setUserEmail, useUserEmail } from './lib/userEmail';
@@ -107,6 +107,8 @@ export function App() {
   // undefined until /auth/config answers, so the anonymous gate does not
   // flash the wrong login page first.
   const [providers, setProviders] = useState<SignInProvider[] | undefined>(undefined);
+  // The guest sandbox's terms when the backend offers it (POST /auth/guest).
+  const [guestTerms, setGuestTerms] = useState<GuestTerms | null>(null);
   // Subscribed for one reason: in dev the manual LoginPage writes the cache
   // and dispatches a change, and that has to re-run the resolve or the form
   // stays on screen forever. In production nothing writes the cache except
@@ -225,6 +227,7 @@ export function App() {
     getAuthConfig()
       .then((c) => {
         setSignedInWith(known(c?.signed_in_with) ? c.signed_in_with : null);
+        setGuestTerms(c?.guest && typeof c.guest === 'object' ? c.guest : null);
         return Array.isArray(c?.providers) ? c.providers.filter(known) : [];
       })
       .catch(() => [])
@@ -260,7 +263,7 @@ export function App() {
     // Without sign-in buttons (no /auth routes, or /auth/config did not
     // answer) "Session expired" only after a session this tab had: a first
     // visit was told it had expired (B1-8).
-    body = providers?.length ? <LoginPage providers={providers} expired={expired} /> : import.meta.env.DEV ? <LoginPage /> : (
+    body = providers?.length || guestTerms ? <LoginPage providers={providers} guest={guestTerms} expired={expired} /> : import.meta.env.DEV ? <LoginPage /> : (
       <Splash>
         <h2 style={{ margin: 0 }}>{expired ? 'Session expired' : 'Sign in'}</h2>
         <p style={{ color: 'var(--fg-3)', margin: 0 }}>{expired ? 'Sign in again to continue.' : 'Sign in to continue.'}</p>

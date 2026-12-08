@@ -451,6 +451,10 @@ input[type='range'].range { width: 100%; accent-color: var(--accent); cursor: po
 .login-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px; }
 .login-card h2 { font-size: 20px; font-weight: 650; }
 .login-card .lede { color: var(--fg-3); font-size: 13.5px; }
+/* The guest card under the sign-in card (or alone, without providers). */
+.login-form:has(.guest-card) { flex-direction: column; gap: 28px; }
+.guest-card { padding-top: 24px; border-top: 1px solid var(--line); }
+.login-card.guest-card:first-child { padding-top: 0; border-top: none; }
 .login-expired { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--fg); font-size: 13px; line-height: 1.45; }
 .login-expired b { font-weight: 650; }
 @media (max-width: 860px) { .login { grid-template-columns: 1fr; } .login-pitch { padding: 32px 24px; border-right: 0; border-bottom: 1px solid var(--line); } .login-brand { gap: 12px; } .login-brand .brand-mark { width: 48px; height: 48px; border-radius: 12px; } .login-brand .brand-mark svg { width: 28px; height: 28px; } .login-brand .brand-name { font-size: 26px; } }
@@ -826,6 +830,7 @@ a.btn:hover { text-decoration: none; }
 .openalex-banner { margin: 12px 16px 0; }
 /* FUNCTIONAL_SPEC W.A: this tab only views (another tab or device holds the account). */
 .view-only-banner { margin: 12px 16px 0; }
+.guest-banner { margin: 12px 16px 0; }
 
 /* FUNCTIONAL_SPEC M.3: the Prosopia profiles' interest / not interest, picked one by one. */
 

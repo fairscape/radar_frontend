@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useProfiles, useResearchers, useVaultStats } from '../api/hooks';
+import { useMe, useProfiles, useResearchers, useVaultStats } from '../api/hooks';
+import { isGuestEmail } from '../api/endpoints/auth';
+import { signOut } from '../lib/userEmail';
 import { TERMS } from '../lib/terms';
 import { discardLeftEdits } from '../api/endpoints/profiles';
 import { tabId } from '../lib/tab';
 import { invalidate } from '../lib/query';
-import { daysLabel } from '../lib/format';
+import { daysLabel, plural } from '../lib/format';
 import { dismissJob, kindLabel, stepLabel, useJobs, type Job } from '../lib/jobs';
 import { navigate, paths, type Route } from '../lib/router';
 import { setThemePref, useTheme } from '../lib/theme';
@@ -90,6 +92,33 @@ function OpenAlexBanner() {
   );
 }
 
+/**
+ * A guest session (rag_lib.api.guest): when it ends, what is left of its
+ * limits, and the way to an account that keeps its work.
+ */
+function GuestBanner() {
+  const { data: me } = useMe();
+  const g = me?.guest;
+  if (!g) return null;
+  const ends = g.expires_at ? new Date(g.expires_at).toLocaleString() : null;
+  const left = (k: 'upload' | 'scan' | 'import') => Math.max(0, g.limits[k] - g.used[k]);
+  return (
+    <div className="callout callout-warn guest-banner" role="status" data-testid="guest-banner">
+      <Icon name="info" size={16} />
+      <div className="callout-body">
+        <div className="callout-title">Guest session</div>
+        <div className="callout-text">
+          {ends ? `Everything here is deleted on ${ends}. ` : 'Everything here is deleted after the session ends. '}
+          Left: {plural(left('upload'), 'PDF upload')}, {plural(left('scan'), 'scan')}, {plural(left('import'), 'researcher import')}.{' '}
+          To keep interests between visits,{' '}
+          <button type="button" className="linklike" onClick={() => void signOut()}>sign in</button> with an account
+          (work from this guest session is not carried over).
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const NAV: { name: Route['name']; href: string; label: string; icon: IconName; hint: string }[] = [
   { name: 'feed', href: paths.feed, label: TERMS.feed, icon: 'radar', hint: `New papers, scored against your ${TERMS.interests}` },
   { name: 'interests', href: paths.interests, label: TERMS.Interests, icon: 'interests', hint: `The topics BioXplorer scans for, each defined by a set of papers` },
@@ -126,6 +155,7 @@ export function Shell({ route, email }: { route: Route; email: string }) {
       <Sidebar route={route} email={email} onReport={() => setReportOpen(true)} />
       <div className="main">
         <ViewOnlyBanner />
+        <GuestBanner />
         <OpenAlexBanner />
         <JobsStrip />
         {route.name === 'home' && <HomePage />}
@@ -212,7 +242,7 @@ function Sidebar({ route, email, onReport }: { route: Route; email: string; onRe
       <div className="sidebar-foot">
         <Link href={paths.settings} className={`nav-item sidebar-user truncate ${route.name === 'settings' ? 'active' : ''}`} title={email} style={{ padding: '6px 8px' }}>
           <Icon name="settings" size={15} />
-          <span className="truncate">{email}</span>
+          <span className="truncate">{isGuestEmail(email) ? 'Guest session' : email}</span>
         </Link>
         <IconButton icon="flag" label="Report a problem or send feedback" onClick={onReport} />
         <IconButton icon={resolved === 'dark' ? 'sun' : 'moon'} label={resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setThemePref(resolved === 'dark' ? 'light' : 'dark')} />

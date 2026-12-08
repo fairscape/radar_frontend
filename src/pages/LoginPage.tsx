@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { SignInProvider } from '../api/endpoints/auth';
+import { startGuest, type GuestTerms, type SignInProvider } from '../api/endpoints/auth';
 import { clearTabSignedOut, EMAIL_RE, isTabSignedOut, setUserEmail } from '../lib/userEmail';
 import { Button, Field, Icon, Input } from '../ui';
 import { ReportLink } from '../ui/ReportProblem';
+import { plural } from '../lib/format';
 
 /**
  * ``providers``: one sign-in link per provider to the backend's
@@ -31,7 +32,7 @@ function takeSigninError(): string | null {
 }
 
 /** ``expired``: this tab was signed in and its session ran out (B1-4). */
-export function LoginPage({ providers = [], expired = false }: { providers?: SignInProvider[]; expired?: boolean }) {
+export function LoginPage({ providers = [], guest = null, expired = false }: { providers?: SignInProvider[]; guest?: GuestTerms | null; expired?: boolean }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [signinError] = useState(takeSigninError);
@@ -72,7 +73,9 @@ export function LoginPage({ providers = [], expired = false }: { providers?: Sig
         </div>
       </section>
       <section className="login-form">
-        {providers.length ? (
+        {providers.length || guest ? (
+          <>
+          {providers.length > 0 && (
           <div className="login-card">
             <h2>Sign in</h2>
             <p className="lede">Your interests, vault and feed belong to your email address.</p>
@@ -110,6 +113,9 @@ export function LoginPage({ providers = [], expired = false }: { providers?: Sig
               <ReportLink page="Sign in" />
             </p>
           </div>
+          )}
+          {guest && <GuestCard terms={guest} expired={expired && !providers.length} />}
+          </>
         ) : (
         <form
           className="login-card"
@@ -140,6 +146,48 @@ export function LoginPage({ providers = [], expired = false }: { providers?: Sig
         </form>
         )}
       </section>
+    </div>
+  );
+}
+
+/**
+ * The guest sandbox: BioXplorer without signing in (``POST /auth/guest``).
+ * The account and everything in it is deleted after ``terms.hours``.
+ */
+function GuestCard({ terms, expired }: { terms: GuestTerms; expired: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      await startGuest();
+      clearTabSignedOut();
+      window.location.assign('/');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="login-card guest-card" data-testid="guest-card">
+      <h2>Try it without signing in</h2>
+      {expired && (
+        <div className="login-expired" role="alert">
+          <b>Guest session ended</b>
+          <span>Guest sessions and everything in them are deleted after {terms.hours} hours. Start a new one, or sign in to keep your work.</span>
+        </div>
+      )}
+      <p className="lede">
+        A guest session needs no account. It lasts {terms.hours} hours and is then deleted with everything in it.
+      </p>
+      <p className="small muted">
+        Up to {plural(terms.upload, 'PDF upload')}, {plural(terms.scan, 'scan')} and {plural(terms.import, 'researcher import')}. No scheduled scans.
+      </p>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <Button variant="primary" size="lg" iconRight="arrow-right" onClick={start} disabled={busy}>
+        {busy ? 'Starting…' : 'Start a guest session'}
+      </Button>
     </div>
   );
 }
