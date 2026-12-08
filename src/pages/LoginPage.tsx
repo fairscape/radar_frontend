@@ -105,16 +105,10 @@ export function LoginPage({ providers = [], guest = null, expired = false }: { p
                 </span>
               </a>
             )}
-            <p className="small muted" style={{ marginTop: 12 }}>
-              <a href="/about" className="linklike">About BioXplorer</a>
-              {' · '}
-              <a href="/privacy" className="linklike">What BioXplorer keeps about you</a>
-              {' · '}
-              <ReportLink page="Sign in" />
-            </p>
+            <LoginLinks />
           </div>
           )}
-          {guest && <GuestCard terms={guest} expired={expired && !providers.length} />}
+          {guest && <GuestCard terms={guest} expired={expired && !providers.length} links={!providers.length} />}
           </>
         ) : (
         <form
@@ -154,7 +148,22 @@ export function LoginPage({ providers = [], guest = null, expired = false }: { p
  * The guest sandbox: BioXplorer without signing in (``POST /auth/guest``).
  * The account and everything in it is deleted after ``terms.hours``.
  */
-function GuestCard({ terms, expired }: { terms: GuestTerms; expired: boolean }) {
+/** About, Privacy and Report, under whichever card is last on the page. */
+function LoginLinks() {
+  return (
+    <p className="small muted" style={{ marginTop: 12 }}>
+      <a href="/about" className="linklike">About BioXplorer</a>
+      {' · '}
+      <a href="/privacy" className="linklike">What BioXplorer keeps about you</a>
+      {' · '}
+      <ReportLink page="Sign in" />
+    </p>
+  );
+}
+
+/** ``links``: no sign-in card above (a guest-only deployment), so the
+ *  About, Privacy and Report links go under this one. */
+function GuestCard({ terms, expired, links }: { terms: GuestTerms; expired: boolean; links: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function start() {
@@ -188,6 +197,7 @@ function GuestCard({ terms, expired }: { terms: GuestTerms; expired: boolean }) 
       <Button variant="primary" size="lg" iconRight="arrow-right" onClick={start} disabled={busy}>
         {busy ? 'Starting…' : 'Start a guest session'}
       </Button>
+      {links && <LoginLinks />}
     </div>
   );
 }
