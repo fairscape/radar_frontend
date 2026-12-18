@@ -1,4 +1,5 @@
 import { prosopiaNote } from '../ui/ProsopiaTopics';
+import { useColdMode } from '../api/endpoints/coldstart';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useProfileDetail, useProfileRuns, useProfiles, useResearchers } from '../api/hooks';
 import {
@@ -103,7 +104,10 @@ export function InterestDetailPage({ profileKey, urlTab = null }: { profileKey: 
   const { data: detail, loading, error, refresh } = useProfileDetail(profileKey);
   // The tab is in the URL (?tab=) so Back moves between tabs and other
   // pages can link straight to one ("View seeds" after seeding from the feed).
-  const tab: Tab = TABS.includes(urlTab as Tab) ? (urlTab as Tab) : 'overview';
+  // Cold-start mode (test site): no topics, no threshold (each day's N best, user 12-17), no reranker.
+  const cold = useColdMode();
+  const COLD_HIDDEN: Tab[] = ['topics', 'threshold', 'refinement'];
+  const tab: Tab = TABS.includes(urlTab as Tab) && !(cold && COLD_HIDDEN.includes(urlTab as Tab)) ? (urlTab as Tab) : 'overview';
   const setTab = (t: Tab) => navigate(paths.interest(profileKey, t === 'overview' ? null : t));
   const [scanOpen, setScanOpen] = useState(false);
   const { tabJob, scanBusy } = useScanBusy(profileKey);
@@ -163,7 +167,7 @@ export function InterestDetailPage({ profileKey, urlTab = null }: { profileKey: 
 
       <div className="stat-grid" style={{ marginBottom: 20 }}>
         <Stat label="Seed papers" value={profile.seeds} sub={profile.seeds < 5 ? 'Fewer than 5 is thin' : undefined} />
-        <Stat label="Threshold" value={profile.threshold.toFixed(3)} sub={profile.seedSimMin != null ? `your seeds score ${fmtScore(profile.seedSimMin)}+` : 'minimum similarity to count'} />
+        {!cold && <Stat label="Threshold" value={profile.threshold.toFixed(3)} sub={profile.seedSimMin != null ? `your seeds score ${fmtScore(profile.seedSimMin)}+` : 'minimum similarity to count'} />}
         <Stat label="Seed agreement" value={profile.agreement != null ? `${profile.agreement}/100` : '—'} sub={health.label} tone={profile.agreement != null ? agreementTone(profile.agreement) : undefined} />
         <Stat label="Saved · dismissed" value={`${profile.saves30} · ${profile.dismisses30}`} sub="last 30 days" />
       </div>
@@ -171,7 +175,7 @@ export function InterestDetailPage({ profileKey, urlTab = null }: { profileKey: 
       <Tabs<Tab>
         value={tab}
         onChange={setTab}
-        tabs={[
+        tabs={([
           { id: 'overview', label: 'Overview' },
           { id: 'seeds', label: 'Seeds', count: detail?.seeds.length ?? null },
           { id: 'topics', label: 'Topics', count: detail ? detail.topics.filter((t) => t.on).length : null },
@@ -179,7 +183,7 @@ export function InterestDetailPage({ profileKey, urlTab = null }: { profileKey: 
           { id: 'saved', label: 'Saved' },
           { id: 'scans', label: 'Scans' },
           { id: 'refinement', label: 'Rank refinement' },
-        ]}
+        ] as { id: Tab; label: string; count?: number | null }[]).filter((t) => !(cold && COLD_HIDDEN.includes(t.id)))}
       />
 
       {error && !detail && <ErrorBox message={errorMessage(error)} onRetry={refresh} />}
@@ -200,6 +204,7 @@ export function InterestDetailPage({ profileKey, urlTab = null }: { profileKey: 
 export type Detail = NonNullable<ReturnType<typeof useProfileDetail>['data']>;
 
 function OverviewTab({ profile, detail, onScan, busy }: { profile: Profile; detail: Detail; onScan: () => void; busy: boolean }) {
+  const cold = useColdMode();
   const { data: runs } = useProfileRuns(profile.key, 5);
   // Trial scans from the wizard and imports share the runs table; they are
   // not scans (a backfill is). The filter read 'dry-run'; the server writes
@@ -209,9 +214,11 @@ function OverviewTab({ profile, detail, onScan, busy }: { profile: Profile; deta
     <div className="two-col">
       <Panel title="How this interest works">
         <div className="stack" style={{ fontSize: 13.5, color: 'var(--fg-2)' }}>
-          <p>BioXplorer queries OpenAlex for <b>{detail.topics.filter((t) => t.on).length}</b> {detail.topics.filter((t) => t.on).length === 1 ? 'topic' : 'topics'} and scores each new paper by how similar it is to your <b>{detail.seeds.length}</b> seed {detail.seeds.length === 1 ? 'paper' : 'papers'}. Anything at or above <b>{fmtScore(profile.threshold)}</b> under a topic that is on reaches the feed{profile.seedSimMin != null && <>; papers at <b>{fmtScore(profile.seedSimMin)}</b> or more are as close as your own seeds</>}.</p>
+          {cold ? <p>Each scan recommends one day of new PubMed papers: at first SPECTER2 scores every paper of the day by its similarity to your <b>{detail.seeds.length}</b> seed {detail.seeds.length === 1 ? 'paper' : 'papers'} and recommends the closest ones (a fixed number a day); once you have saved papers, a model trained at night on your Save and Dismiss recommends the ones it finds most likely relevant instead. The recommended papers, their labeling and the results are in the feed: <Button size="sm" icon="radar" onClick={() => goToFeedFor(profile.key)}>View in feed</Button></p> : <p>BioXplorer queries OpenAlex for <b>{detail.topics.filter((t) => t.on).length}</b> {detail.topics.filter((t) => t.on).length === 1 ? 'topic' : 'topics'} and scores each new paper by how similar it is to your <b>{detail.seeds.length}</b> seed {detail.seeds.length === 1 ? 'paper' : 'papers'}. Anything at or above <b>{fmtScore(profile.threshold)}</b> under a topic that is on reaches the feed{profile.seedSimMin != null && <>; papers at <b>{fmtScore(profile.seedSimMin)}</b> or more are as close as your own seeds</>}.</p>}
           <p>BioXplorer does not scan on a schedule. Press Scan now to look for new papers.</p>
-          <p>Saving or dismissing a paper in the feed is recorded below for this {TERMS.interest}. It does not change the seeds, the scores or the threshold; saved papers are listed under Saved and in the Vault.</p>
+          <p>{cold
+            ? <>Saving or dismissing a paper in the feed is recorded below for this {TERMS.interest}. It does not change the seeds; after you label, the {TERMS.interest}'s LR model is retrained from your labels by Train now (on the feed) or at night and recommends from the next day on. Saved papers are listed under Saved and in the Vault.</>
+            : <>Saving or dismissing a paper in the feed is recorded below for this {TERMS.interest}. It does not change the seeds, the scores or the threshold; saved papers are listed under Saved and in the Vault.</>}</p>
         </div>
       </Panel>
       <Panel title="Recent activity" actions={<Button write size="sm" icon="play" onClick={onScan} disabled={busy}>{busy ? 'Scanning…' : 'Scan now'}</Button>}>
@@ -711,14 +718,17 @@ export function ThresholdTab({ profile, onScan, busy = false, readOnly = false, 
  * to the feed after the other papers if it still passes (5.5).
  */
 function SavedTab({ profile }: { profile: Profile }) {
+  const cold = useColdMode();
   const q = useQuery(`profiles/${profile.key}/saved`, () => listSaved(profile.key));
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const unsave = async (id: string, title: string) => {
     setBusy((b) => new Set(b).add(id));
     try {
       await saveCard(id, profile.key, false);
-      toast.success(`Unsaved "${title.slice(0, 60)}". It stays in the Vault, and goes back to the feed after the other papers if it still passes the threshold.`);
-      invalidate('profiles', 'vault');
+      toast.success(cold
+        ? `Unsaved "${title.slice(0, 60)}". It stays in the Vault and is unlabeled again, in its day's list (the feed, or Show earlier days in the feed's panel). If its day was fully labeled, that day's encoder results are hidden until you label it again.`
+        : `Unsaved "${title.slice(0, 60)}". It stays in the Vault, and goes back to the feed after the other papers if it still passes the threshold.`);
+      invalidate('profiles', 'vault', 'coldresults/');
       invalidateUnshown('radar');
     } catch (e) {
       toast.error(`Couldn't unsave "${title.slice(0, 60)}": ${errorMessage(e)}`);
@@ -728,11 +738,15 @@ function SavedTab({ profile }: { profile: Profile }) {
   };
   const papers = q.data ?? [];
   return (
-    <Panel title="Saved" description="Papers you saved in this interest's feed, last saved first. Saving does not change the seeds, the scores or the threshold; to make one a seed, use Edit interest → Add from the feed." className="panel-flush">
+    <Panel title="Saved" description={cold
+      ? "Papers you saved in this interest's feed, last saved first. Saving labels a paper as relevant and locks its day's thresholds; it does not change the seeds. To make one a seed, use Edit interest → Add from the feed."
+      : "Papers you saved in this interest's feed, last saved first. Saving does not change the seeds, the scores or the threshold; to make one a seed, use Edit interest → Add from the feed."} className="panel-flush">
       <div style={{ padding: '0 18px 12px' }}>
         {q.error && !q.data && <ErrorBox compact message={errorMessage(q.error)} onRetry={q.refresh} />}
         {q.loading && !q.data && <LoadingRows rows={3} />}
-        {q.data && papers.length === 0 && <EmptyState compact icon="radar" title="Nothing saved yet" body="Press Save on a paper in the feed to keep it here." />}
+        {q.data && papers.length === 0 && (cold
+          ? <EmptyState compact icon="radar" title="Nothing saved yet" body="The recommended papers are labeled in the feed, not here: press Save on a relevant paper there and it is listed here. Papers you dismissed are not listed here; they show in the feed with the saved ones." action={<Button size="sm" icon="radar" onClick={() => goToFeedFor(profile.key)}>View in feed</Button>} />
+          : <EmptyState compact icon="radar" title="Nothing saved yet" body="Press Save on a paper in the feed to keep it here." />)}
         {papers.length > 0 && (
           <table className="table">
             <thead><tr><th>Paper</th><th>Saved</th><th /></tr></thead>
@@ -852,12 +866,13 @@ export function ScanDialog(props: { profile: Profile; open: boolean; onClose: ()
 }
 
 function ScanDialogBody({ profile, open, onClose }: { profile: Profile; open: boolean; onClose: () => void }) {
+  const cold = useColdMode();
   const [days, setDays] = useState(7);
   const [daysOk, setDaysOk] = useState(true);
   const go = useAction(async () => {
-    await startScan(profile, { days });
+    if (!(await startScan(profile, { days }))) return;   // chose to wait for the night's training
     invalidate(`profiles/${profile.key}/runs`);
-    toast.info(`Scanning "${profile.name}" for papers from the last ${daysLabel(days)}.`);
+    toast.info(cold ? `Scanning "${profile.name}": its next day of new PubMed papers.` : `Scanning "${profile.name}" for papers from the last ${daysLabel(days)}.`);
     onClose();
   });
   useClearOnChange(go, [days]);
@@ -869,10 +884,17 @@ function ScanDialogBody({ profile, open, onClose }: { profile: Profile; open: bo
       footer={<><Button onClick={onClose}>Cancel</Button><Button write variant="primary" icon="play" onClick={() => go.run()} loading={go.busy} disabled={!daysOk} title={daysOk ? undefined : 'Days 1–365'}>Start scan</Button></>}
     >
       <div className="stack">
-        <p>BioXplorer will query OpenAlex for recent papers on this {TERMS.interest}'s topics, score them, and add the results to your feed: each topic's {SCAN_PER_TOPIC} most cited papers from the window. This usually takes a few minutes.</p>
-        <div className="row" style={{ gap: 12 }}>
-          <Field label="Look back (days)"><NumberInput integer min={1} max={365} value={days} onChange={setDays} onValidity={setDaysOk} /></Field>
-        </div>
+        {cold ? (
+          // cold-start mode: a scan takes the interest's next PubMed day; there is no window to choose (user 12-17)
+          <p>BioXplorer will recommend the next day of new PubMed papers this {TERMS.interest} has not had yet, and add them to your feed.</p>
+        ) : (
+          <>
+          <p>BioXplorer will query OpenAlex for recent papers on this {TERMS.interest}'s topics, score them, and add the results to your feed: each topic's {SCAN_PER_TOPIC} most cited papers from the window. This usually takes a few minutes.</p>
+          <div className="row" style={{ gap: 12 }}>
+            <Field label="Look back (days)"><NumberInput integer min={1} max={365} value={days} onChange={setDays} onValidity={setDaysOk} /></Field>
+          </div>
+          </>
+        )}
         {go.error && <ErrorBox compact message={go.error} />}
         <Callout tone="info">You can leave this page; progress shows at the top of every screen.</Callout>
       </div>

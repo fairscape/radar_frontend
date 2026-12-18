@@ -491,7 +491,11 @@ export function Dialog({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape') return;
+      // Only the topmost dialog closes: Escape on a confirm over this dialog closed both.
+      const modals = document.querySelectorAll('[aria-modal="true"]');
+      if (modals.length && modals[modals.length - 1] !== boxRef.current) return;
+      onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

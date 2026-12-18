@@ -16,7 +16,7 @@ export const keys = {
   // prefix, so invalidate('profiles/<key>/runs') still covers both.
   profileRuns: (key: string, limit?: number) => `profiles/${key}/runs${limit != null ? `?limit=${limit}` : ''}`,
   profileFeedback: (key: string) => `profiles/${key}/feedback`,
-  radar: (f: DailyRadarFilters) => `radar?profile=${f.profile ?? 'all'}&bucket=${f.bucket ?? ''}&year=${f.yearFrom ?? ''}`,
+  radar: (f: DailyRadarFilters) => `radar?profile=${f.profile ?? 'all'}&bucket=${f.bucket ?? ''}&year=${f.yearFrom ?? ''}&day=${f.day ?? ''}`,
   vaultDocs: (tag: string) => `vault/docs?tag=${tag}`,
   vaultStats: 'vault/stats',
   vaultTags: 'vault/tags',

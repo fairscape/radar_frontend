@@ -23,6 +23,8 @@
  * computer asleep) frees the interest 2 minutes on.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useColdMode } from '../api/endpoints/coldstart';
+import type { ReactNode } from 'react';
 import { useCanEdit, useOpensHere } from '../lib/writeLease';
 import { LostRightNote, ViewOnlyPage } from './ViewOnlyPage';
 import { useProfileDetail, useProfiles } from '../api/hooks';
@@ -223,7 +225,9 @@ function EditCopy({ profileKey, copyKey, tab, urlStep, onSaved, onReopen }: {
   const importing = useSeedImport(copyKey);
   const importingRef = useRef(importing);
   importingRef.current = importing;
-  const askedStep = urlStep ?? 1;
+  // Cold-start mode (test site): only seeds and the check; no threshold (each day's N best), no topics.
+  const cold = useColdMode();
+  const askedStep = cold ? Math.min(urlStep ?? 1, 2) : urlStep ?? 1;
   // Save changes on its way: leaving said "discarded" over a save that
   // still went through, then moved a page that was gone (B3-2). Nor does
   // the step shown move then: Back/Forward inside the edit page is no
@@ -358,7 +362,7 @@ function EditCopy({ profileKey, copyKey, tab, urlStep, onSaved, onReopen }: {
         <div className="page-actions">
           <Button onClick={cancel} disabled={uploading || importing || save.busy} title={save.busy ? SAVE_WAIT : uploading ? 'Wait for the uploads to finish' : importing ? 'Wait for the import to finish' : undefined}>Cancel</Button>
           {/* Step 4 has its own, at the foot: two on one screen read as two different saves. */}
-          {step !== 4 && saveButton}
+          {step !== 4 && !(cold && step === 2) && saveButton}
         </div>
       </header>
       {save.error && <div style={{ marginBottom: 12 }}><ErrorBox compact title="Couldn't save the changes" message={save.error} /></div>}
@@ -367,7 +371,7 @@ function EditCopy({ profileKey, copyKey, tab, urlStep, onSaved, onReopen }: {
       <fieldset disabled={save.busy} style={{ display: 'contents' }}>
       <div className="wizard">
         <aside className="wizard-rail" aria-label="Steps">
-          {STEPS.map((s) => (
+          {STEPS.filter((s) => !cold || s.n <= 2).map((s) => (
             <div
               key={s.n}
               className={`wizard-step ${s.n === step ? 'current' : ''} ${s.n !== step ? 'clickable' : ''}`}
@@ -399,7 +403,7 @@ function EditCopy({ profileKey, copyKey, tab, urlStep, onSaved, onReopen }: {
               <Foot next={() => go(2)} nextLabel="Next: check the seeds" nextDisabled={uploading || importing} />
             </>
           )}
-          {step === 2 && <StepCheck profile={profile} back={() => go(1)} next={() => go(3)} />}
+          {step === 2 && <StepCheck profile={profile} back={() => go(1)} next={() => go(3)} foot={cold ? <div className="wizard-foot"><Button icon="arrow-left" onClick={() => go(1)}>Back</Button>{saveButton}</div> : undefined} />}
           {step === 3 && (
             <div className="stack">
               <StepTopics profile={profile} back={() => go(2)} next={() => go(4)} onBusy={setTopicsBusy} />
@@ -427,6 +431,7 @@ function EditCopy({ profileKey, copyKey, tab, urlStep, onSaved, onReopen }: {
 /** Step 4 once the changes are saved: whether the recommendations still
  * match, Scan now, and fetching papers from the saved years (E.6 R2, R3). */
 function AfterSave({ profileKey, onEditAgain }: { profileKey: string; onEditAgain: () => void }) {
+  const cold = useColdMode();
   const { data: detail, error, refresh } = useProfileDetail(profileKey);
   const [scanOpen, setScanOpen] = useState(false);
   const { scanBusy } = useScanBusy(profileKey);
@@ -451,8 +456,8 @@ function AfterSave({ profileKey, onEditAgain }: { profileKey: string; onEditAgai
           <Button variant="primary" icon="check" onClick={() => navigate(paths.interest(profile.key))}>Done</Button>
         </div>
       </header>
-      <ScanOutdated profileKey={profile.key} busy={scanBusy} onScan={() => setScanOpen(true)} />
-      <ThresholdTab profile={profile} onScan={() => setScanOpen(true)} busy={scanBusy} readOnly canFetch />
+      {!cold && <ScanOutdated profileKey={profile.key} busy={scanBusy} onScan={() => setScanOpen(true)} />}
+      {!cold && <ThresholdTab profile={profile} onScan={() => setScanOpen(true)} busy={scanBusy} readOnly canFetch />}
       <ScanDialog profile={profile} open={scanOpen} onClose={() => setScanOpen(false)} />
     </div>
   );
@@ -506,7 +511,7 @@ function Foot({ back, next, nextLabel, nextIcon, nextDisabled = false, nextLoadi
 }
 
 /** Coherence of the seeds as they are now. Seeds were just changed on step 1, so re-run it on arrival. */
-function StepCheck({ profile, back, next }: { profile: Profile; back: () => void; next: () => void }) {
+function StepCheck({ profile, back, next, foot }: { profile: Profile; back: () => void; next: () => void; foot?: ReactNode }) {
   // Under draft/<key>/ so adding or removing a seed invalidates it.
   // A recompute is server work: once on arrival (below) and when a seed
   // changes, not every time the tab regains focus.
@@ -550,7 +555,7 @@ function StepCheck({ profile, back, next }: { profile: Profile; back: () => void
           )}
         </div>
       )}
-      <Foot back={back} next={next} nextLabel="Next: topics" />
+      {foot ?? <Foot back={back} next={next} nextLabel="Next: topics" />}
     </Panel>
   );
 }

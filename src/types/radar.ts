@@ -163,6 +163,8 @@ export interface DailyRadarFilters {
   bucket?: Bucket;
   /** "Published since": on top of each interest's own years. */
   yearFrom?: number | null;
+  /** Cold-start mode: one recommended day of the interest (default: its newest). */
+  day?: string | null;
 }
 
 /** A publication-year range; ``to`` null = to now. */

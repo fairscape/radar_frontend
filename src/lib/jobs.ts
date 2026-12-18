@@ -19,6 +19,8 @@ import { ApiError, onSessionLost } from '../api/client';
 import { errorMessage, parseServerTime, plural } from './format';
 import { invalidate } from './query';
 import { toast } from './toast';
+import { getColdResults, isColdMode } from '../api/endpoints/coldstart';
+import { confirmDialog } from '../ui';
 
 export type JobKind = 'scan' | 'dryrun' | 'import';
 export type JobStatus = 'running' | 'done' | 'error';
@@ -241,6 +243,14 @@ async function pollOne(job: Job) {
         patch(job.id, progressFrom(job, run));
         return;
       }
+      if (run.error?.startsWith('Skipped:')) {
+        // Not a failure: the server held the scan back on purpose (another scan of the interest, or its model
+        // being trained at night); said as a notice, not a red "failed: Skipped: …" (user 12-16).
+        const why = run.error.slice('Skipped:'.length).trim();
+        finish(job, { summary: `Not run: ${why}`, result: null });
+        toast.info(`Scan of "${job.profileName}" did not run: ${why}`);
+        return;
+      }
       if (run.error) return fail(job, run.error);
       const fetched = run.n_fetched ?? 0;
       const fresh = run.n_new ?? 0;
@@ -248,7 +258,7 @@ async function pollOne(job: Job) {
         summary: `${fetched.toLocaleString()} papers found, ${fresh.toLocaleString()} new`,
         result: null,
       });
-      invalidate('radar', 'profiles');
+      invalidate('radar', 'profiles', 'coldresults/');   // cold-start mode: the panel shows the newest day
       toast.success(`Scan of "${job.profileName}" finished: ${plural(fresh, 'new paper')}.`);
       return;
     }
@@ -411,13 +421,45 @@ export const PER_YEAR = 40;
 
 // --- public API -------------------------------------------------------------
 
+/**
+ * Cold-start mode (user 12-16): the LR model is trained at night. While the night's training runs, Scan now is
+ * refused with the reason; with labels not yet in the model, the user is told what the next day will use and
+ * chooses whether to scan now anyway. null: the user chose to wait.
+ */
+async function coldScanCheck(profile: { key: string; name: string }): Promise<boolean> {
+  let m;
+  try {
+    m = (await getColdResults(profile.key)).model;
+  } catch (e) {
+    // no scan without knowing the model's state (user 12-16): it may be training
+    throw new Error(`Couldn't check the state of "${profile.name}"'s model, so no scan was started (${errorMessage(e)}). Try again in a moment.`);
+  }
+  if (!m) return true;
+  if (m.training) throw new Error(`"${profile.name}"'s model is being trained (Train now or the night's training). Scan now is paused until it finishes; try again shortly.`);
+  if (!m.pending) return true;
+  if (!m.nextTrainingAt) return true;   // no night's training on this server: nothing to wait for
+  const when = new Date(m.nextTrainingAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return confirmDialog({
+    title: 'Your new labels are not in the model yet',
+    body: (when
+      ? `The LR model is updated from your labels by Train now (on the feed, beside the model note) or at the night's training (${when}). `
+      : 'The LR model is updated from your labels by Train now (on the feed, beside the model note) or at the night\'s training. ')
+      + (m.version != null
+        ? `Scanning now recommends the next day with the current model (version ${m.version}), and that day keeps it; your new labels count from the first scan after the training.`
+        : 'Scanning now recommends the next day with the nearest-seed list (no model yet), and that day keeps it; your labels count from the first scan after the training.'),
+    confirmLabel: 'Scan now anyway',
+  });
+}
+
 export async function startScan(
   profile: { key: string; name: string },
   opts: { days: number },
-): Promise<Job> {
+): Promise<Job | null> {
+  if (isColdMode() && !(await coldScanCheck(profile))) return null;
   const { run_id } = await gatherNow(profile.key, opts);
   invalidate(`profiles/${profile.key}/runs`);
-  return add({ ...base('scan', run_id, profile.key, profile.name), days: opts.days });
+  // cold-start mode: a scan takes the next PubMed day, so no "last N days" on the progress line
+  return add({ ...base('scan', run_id, profile.key, profile.name), days: isColdMode() ? null : opts.days });
 }
 
 export function yearsLabel(years: YearSpan): string {

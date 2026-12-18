@@ -16,7 +16,7 @@ export interface User {
   guest?: GuestStatus | null;
 }
 
-export type GuestAction = 'upload' | 'scan' | 'import';
+export type GuestAction = 'upload' | 'scan' | 'import' | 'coldstart';
 export interface GuestStatus {
   expires_at: string | null;
   limits: Record<GuestAction, number>;

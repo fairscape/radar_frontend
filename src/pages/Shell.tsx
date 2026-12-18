@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMe, useProfiles, useResearchers, useVaultStats } from '../api/hooks';
 import { isGuestEmail } from '../api/endpoints/auth';
+import { useColdMode } from '../api/endpoints/coldstart';
+import type { GuestAction } from '../api/endpoints/users';
 import { signOut } from '../lib/userEmail';
 import { TERMS } from '../lib/terms';
 import { discardLeftEdits } from '../api/endpoints/profiles';
@@ -98,10 +100,11 @@ function OpenAlexBanner() {
  */
 function GuestBanner() {
   const { data: me } = useMe();
+  const cold = useColdMode();
   const g = me?.guest;
   if (!g) return null;
   const ends = g.expires_at ? new Date(g.expires_at).toLocaleString() : null;
-  const left = (k: 'upload' | 'scan' | 'import') => Math.max(0, g.limits[k] - g.used[k]);
+  const left = (k: GuestAction) => Math.max(0, (g.limits[k] ?? 0) - (g.used[k] ?? 0));
   return (
     <div className="callout callout-warn guest-banner" role="status" data-testid="guest-banner">
       <Icon name="info" size={16} />
@@ -109,7 +112,7 @@ function GuestBanner() {
         <div className="callout-title">Guest session</div>
         <div className="callout-text">
           {ends ? `Everything here is deleted on ${ends}. ` : 'Everything here is deleted after the session ends. '}
-          Left: {plural(left('upload'), 'PDF upload')}, {plural(left('scan'), 'scan')}, {plural(left('import'), 'researcher import')}.{' '}
+          Left: {plural(left('upload'), 'PDF upload')}, {plural(left('scan'), 'scan')}, {plural(left('import'), 'researcher import')}{cold ? <>, {plural(left('coldstart'), 'model training')} (Train now)</> : null}.{' '}
           To keep interests between visits,{' '}
           <button type="button" className="linklike" onClick={() => void signOut()}>sign in</button> with an account
           (work from this guest session is not carried over).

@@ -41,6 +41,7 @@ import { useOpenAlexPaused } from '../lib/openalex';
 import { displayTitle, isUnmatched, noteNewVersions, noteUnmatchedImport, noteUnmatchedUploads, openAlexStopped, sameTitleTag, seedKeys, workId } from '../lib/unmatched';
 import { notifyEmptyDrop } from '../lib/dropHint';
 import { setSeedImport, useSeedImport } from '../lib/seedImports';
+import { isColdMode, useColdMode, useColdStatus } from '../api/endpoints/coldstart';
 import type { ProsopiaImportResult } from '../types/prosopia';
 import { Button, Callout, EmptyState, ErrorBox, Field, Icon, IconButton, Input, LoadingRows, Panel, Select, confirmDialog, useAction, useClearOnChange } from '../ui';
 import { Link } from '../ui/Link';
@@ -352,6 +353,10 @@ function WizardPageOpen({ draftSlug, source, researcher, urlStep = null }: { dra
   }, [urlStep, state.step, state.slug, draftSlug, update, importing, saving]);
 
   const step = state.step;
+  // Cold-start mode (test site): no topics step and nothing to set (top N a day, user 12-17): step 3 only saves.
+  const cold = useColdMode();
+  const steps = cold ? STEPS.filter((s) => s.n !== 3).map((s) => s.n === 4 ? { ...s, label: 'Save', hint: 'recommend the first day' } : s) : STEPS;
+  const shown = (n: number) => (cold && n === 4 ? 3 : n);
   const canGo = (n: number) => n === step || (!saving && n < step)
     || (!saving && !importing && ((n === 2 && !!state.slug) || (n === 3 && !!state.slug && step >= 3)));
 
@@ -436,12 +441,12 @@ function WizardPageOpen({ draftSlug, source, researcher, urlStep = null }: { dra
       <fieldset disabled={saving} style={{ display: 'contents' }}>
       <div className="wizard">
         <aside className="wizard-rail" aria-label="Steps">
-          {STEPS.map((s) => {
+          {steps.map((s) => {
             const cls = s.n === step ? 'current' : s.n < step ? 'done' : '';
             const clickable = s.n !== step && canGo(s.n);
             return (
               <div key={s.n} className={`wizard-step ${cls} ${clickable ? 'clickable' : ''}`} onClick={() => clickable && update({ step: s.n })} role={clickable ? 'button' : undefined} tabIndex={clickable ? 0 : -1} onKeyDown={(e) => { if (clickable && (e.key === 'Enter' || e.key === ' ')) update({ step: s.n }); }}>
-                <span className="wizard-step-n">{s.n < step ? <Icon name="check" size={12} /> : s.n}</span>
+                <span className="wizard-step-n">{s.n < step ? <Icon name="check" size={12} /> : shown(s.n)}</span>
                 <span>{s.label}<small>{s.hint}</small></span>
               </div>
             );
@@ -453,8 +458,8 @@ function WizardPageOpen({ draftSlug, source, researcher, urlStep = null }: { dra
               {step === 1 && !state.slug && <UnfinishedDrafts />}
               {step === 1 && <StepSeeds state={state} preselectResearcher={researcher ?? null} />}
               {step === 2 && <StepCheck state={state} />}
-              {step === 3 && <StepTopics state={state} />}
-              {step === 4 && <StepThreshold state={state} />}
+              {step === 3 && !cold && <StepTopics state={state} />}
+              {(step === 4 || (cold && step === 3)) && (cold ? <StepColdSave state={state} /> : <StepThreshold state={state} />)}
             </>
           )}
         </div>
@@ -1085,6 +1090,7 @@ function SeedUploader({ state }: { state: DraftState }) {
 // --- Step 2 ------------------------------------------------------------------
 
 function StepCheck({ state }: { state: DraftState }) {
+  const cold = useColdMode();
   const { update } = useDraft();
   const slug = state.slug!;
   const coh = useQuery(`draft/${slug}/coherence`, () => getDraftCoherence(slug), { once: true });  // a POST that recomputes: not again on every window focus
@@ -1143,7 +1149,7 @@ function StepCheck({ state }: { state: DraftState }) {
         <Button icon="arrow-left" onClick={() => update({ step: 1 })}>Back to seeds</Button>
         <div className="row">
           <Button variant="ghost" icon="refresh" onClick={coh.refresh} loading={coh.fetching}>Recompute</Button>
-          <Button variant="primary" iconRight="arrow-right" disabled={!c} onClick={() => update({ step: 3 })}>Next: choose topics</Button>
+          <Button variant="primary" iconRight="arrow-right" disabled={!c} onClick={() => update({ step: cold ? 4 : 3 })}>{cold ? 'Next: save' : 'Next: choose topics'}</Button>
         </div>
       </div>
     </Panel>
@@ -1409,7 +1415,8 @@ const SAVING_GUARD = 'wizard-saving';
 function goToSavedInterest(key: string, message: string) {
   // Leave the wizard before clearing its state, so no effect can re-adopt
   // the interest just committed from the ``?draft=`` URL.
-  navigate(paths.interest(key), { replace: true });
+  // Cold-start mode: the day's list is in the feed (the interest page lists no papers there).
+  navigate(isColdMode() ? `${paths.feed}?interest=${encodeURIComponent(key)}` : paths.interest(key), { replace: true });
   resetDraft();
   toast.success(message);
   invalidate('profiles', 'vault', 'radar', 'researchers');
@@ -1614,6 +1621,63 @@ function StepThreshold({ state }: { state: DraftState }) {
             Save {TERMS.interest} and start scanning
           </Button>
         </div>
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * Cold-start mode, step 3 (user 2026-12-14; top N since 12-17 evening): nothing to set. Saving recommends the day's
+ * N papers closest to the seeds (SPECTER2, nearest seed); once the interest has saved papers, a model trained at night
+ * recommends the following days' N most probable instead (no threshold, as in Tim Clark's review). Nothing is scored
+ * here: the list is made by the save and labeled blind.
+ */
+function StepColdSave({ state }: { state: DraftState }) {
+  const { update } = useDraft();
+  const cold = useColdMode();
+  const status = useColdStatus().data;
+  const n = status?.dayN ?? 20;
+  const day = status?.startDay ?? null;
+  const slug = state.slug!;
+  const saveJob = useJob(state.saveJobId ?? null);
+  const saving = saveJob?.status === 'running';
+
+  const save = useAction(async () => {
+    let saved;
+    try {
+      saved = await commitDraft({ slug, threshold: 0, selected_topic_ids: [], cron: DEFAULT_CRON, tz: DEFAULT_TZ, years: null });
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 404) throw e;
+      const now = await getProfileDetail(slug).catch(() => null);
+      if (now && !now.profile.isDraft) {
+        goToSavedInterest(now.profile.key, `"${now.profile.name}" was already saved, in another tab.`);
+        return;
+      }
+      throw new Error('This draft was deleted, perhaps in another tab.');
+    }
+    if (!saved.isDraft) {
+      goToSavedInterest(saved.key, `"${saved.name}" is saved.`);
+      return;
+    }
+    if (saved.saveRunId == null) throw new Error('The save did not start. Try again.');
+    update({ saveJobId: trackSave({ key: saved.key, name: saved.name }, saved.saveRunId, null).id });
+  });
+  if (!cold) return null;
+
+  return (
+    <Panel title="Step 3 · Save" description={`Saving recommends the ${n} new PubMed papers of ${day ?? 'the latest complete day'} closest to your seeds (SPECTER2, cosine to the nearest seed). Each Scan now then recommends the next day's ${n}. Once you have saved papers, a model trained at night on your Save and Dismiss picks each new day's ${n} instead. The papers appear in the feed shuffled and without scores, for you to label with Save (interested) or Dismiss (not interested).`}>
+      {save.error && <div style={{ marginTop: 12 }}><ErrorBox compact title="Couldn't save" message={save.error} /></div>}
+      {saveJob && saving && <div style={{ marginTop: 12 }}><JobProgress job={saveJob} /></div>}
+      {saveJob?.status === 'error' && (
+        <div style={{ marginTop: 12 }}>
+          <ErrorBox compact title="Not saved" message={`${saveJob.error ?? 'Unknown error.'} The ${TERMS.interest} is still a draft. Save again to retry.`} />
+        </div>
+      )}
+      <div className="wizard-foot">
+        <Button icon="arrow-left" onClick={() => update({ step: 2 })} disabled={saving}>Back</Button>
+        <Button variant="primary" icon="check" onClick={() => save.run()} loading={save.busy || saving} disabled={saving}>
+          Save {TERMS.interest} and recommend {day ?? 'the day'}
+        </Button>
       </div>
     </Panel>
   );

@@ -13,6 +13,8 @@ import { Badge, Button, Callout, EmptyState, ErrorBox, Field, Icon, Kbd, Loading
 import { Link } from '../ui/Link';
 import { BucketBadge, InterestName, ScoreValue } from '../ui/domain';
 import { AddInterestCards } from './HomePage';
+import { ColdPanel } from './ColdPanel';
+import { useColdMode } from '../api/endpoints/coldstart';
 
 type BucketFilter = 'all' | Bucket;
 
@@ -31,13 +33,21 @@ export function FeedPage() {
   const [bucketParam, setBucketParam] = useSearchParam('bucket');
   const [sinceParam, setSinceParam] = useSearchParam('since');
   const profFilter = interestParam ?? 'all';
-  const bucket: BucketFilter = bucketParam === 'high' || bucketParam === 'medium' || bucketParam === 'low' ? bucketParam : 'all';
+  // Cold-start mode hides the bucket and year filters; a value left in the URL must not filter the blind list.
+  const cold = useColdMode();
+  const bucket: BucketFilter = cold ? 'all' : bucketParam === 'high' || bucketParam === 'medium' || bucketParam === 'low' ? bucketParam : 'all';
   // "Published since" (a year), on top of each interest's own years.
-  const yearFrom = Number(sinceParam) || null;
-  const setProfFilter = (v: string) => setInterestParam(v === 'all' ? null : v);
+  const yearFrom = cold ? null : Number(sinceParam) || null;
+  // Cold-start mode: the feed is each interest's newest day; an earlier day of one interest is shown by date.
+  const [dayParam, setDayParam] = useSearchParam('day');
+  const coldDay = cold && profFilter !== 'all' && dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? dayParam : null;
+  const setProfFilter = (v: string) => { setDayParam(null); setInterestParam(v === 'all' ? null : v); };
+  const showColdDay = (key: string, day: string | null) => { setInterestParam(key); setDayParam(day); };
   const setBucket = (v: BucketFilter) => setBucketParam(v === 'all' ? null : v);
   const setYearFrom = (v: number | null) => setSinceParam(v == null ? null : String(v));
   const [showTriaged, setShowTriaged] = useState(false);
+  // Cold-start mode (test site): a day's list is labeled blind; labeled cards stay in view so a label can be changed.
+  useEffect(() => { if (cold) setShowTriaged(true); }, [cold]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [focused, setFocused] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Record<string, CardState>>({});
@@ -72,6 +82,7 @@ export function FeedPage() {
     profile: profFilter,
     bucket: bucket === 'all' ? undefined : bucket,
     yearFrom,
+    day: coldDay,
   });
   const jobs = useJobs();
   const scanning = jobs.filter((j) => j.kind === 'scan' && j.status === 'running');
@@ -192,7 +203,7 @@ export function FeedPage() {
       setOverrides((o) => ({ ...o, [k]: res.state }));
       triaged.current = true;
       // 'vault' too: a saved paper is listed in the Vault under its interest.
-      invalidate('profiles', 'vault');
+      invalidate('profiles', 'vault', 'coldresults/');
       // The feed's other views (one interest, another bucket) still held the
       // card's old state, and the switch to one showed it unsaved again.
       invalidateUnshown('radar');
@@ -262,10 +273,12 @@ export function FeedPage() {
       <header className="page-head">
         <div>
           <h1 className="page-title">{TERMS.feed}</h1>
+          {cold ? null : (
           <p className="page-sub">
             Every paper BioXplorer has gathered for {selectedName}, highest-ranked first (the rank blends similarity to your seeds with the reranker, so the similarity shown on each card is not strictly in order). Save what is useful (it is kept under the interest's Saved tab and in the Vault) and dismiss the rest; neither changes the seeds, the scores or the threshold.
             {data?.fetchedAt ? <> Last scan finished {fmtRelative(data.fetchedAt)}.</> : null}
           </p>
+          )}
         </div>
         <div className="page-actions">
           <Button icon="refresh" onClick={() => refresh()} loading={fetching && !loading} title="Reload the feed">Refresh</Button>
@@ -300,7 +313,7 @@ export function FeedPage() {
               <option value="all">All {TERMS.interests}</option>
               {live.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
             </Select>
-            <Segmented<BucketFilter>
+            {!cold && <Segmented<BucketFilter>
               ariaLabel="Score bucket"
               value={bucket}
               onChange={setBucket}
@@ -312,11 +325,11 @@ export function FeedPage() {
                 // and this filter asks the server for the ones below it.
                 { value: 'low', label: 'Below the bar', count: null },
               ]}
-            />
-            <Select className="compact" value={yearFrom ?? ''} onChange={(e) => setYearFrom(e.target.value ? Number(e.target.value) : null)} aria-label="Published since">
+            />}
+            {!cold && <Select className="compact" value={yearFrom ?? ''} onChange={(e) => setYearFrom(e.target.value ? Number(e.target.value) : null)} aria-label="Published since">
               <option value="">Published: any year</option>
               {PUBLISHED_SINCE.map((o) => <option key={o.label} value={o.year}>{o.label}</option>)}
-            </Select>
+            </Select>}
             <label className="row small muted" style={{ gap: 6, cursor: 'pointer' }}>
               <input type="checkbox" checked={showTriaged} onChange={(e) => setShowTriaged(e.target.checked)} />
               Show saved and dismissed{triagedCount > 0 ? ` (${triagedCount})` : ''}
@@ -324,9 +337,17 @@ export function FeedPage() {
             <span className="spacer" />
             <span className="feed-summary">
               {plural(toReview, 'paper')} to review
-              {data?.candidatesScored ? ` · ${data.candidatesScored.toLocaleString()} scored in the last scan` : ''}
+              {!cold && data?.candidatesScored ? ` · ${data.candidatesScored.toLocaleString()} scored in the last scan` : ''}
             </span>
           </div>
+
+          {cold && <ColdPanel interests={profFilter === 'all' ? live : live.filter((p) => p.key === profFilter)} shownDay={coldDay} onShowDay={showColdDay} />}
+          {coldDay && (
+            <Callout tone="info">
+              Showing the papers recommended on {coldDay}{data && data.cards.length === 0 ? ' (none: this interest had no recommendation that day)' : ''}. Labels here count like any other.{' '}
+              <Button size="sm" variant="ghost" onClick={() => setDayParam(null)}>Back to the newest day</Button>
+            </Callout>
+          )}
 
           {!!data?.untriagedNotShown && (
             <Callout tone="info">
@@ -378,6 +399,7 @@ export function FeedPage() {
                   onToggle={() => toggleExpand(c.id)}
                   onSave={() => act(c, 'saved')}
                   onDismiss={() => act(c, 'dismissed')}
+                  cold={cold}
                 />
               );
             })}
@@ -414,6 +436,7 @@ function Onboarding() {
 
 function ScanPanel({ profiles, defaultKey, onClose }: { profiles: Profile[]; defaultKey: string; onClose: () => void }) {
   const [key, setKey] = useState(profiles.some((p) => p.key === defaultKey) ? defaultKey : profiles[0].key);
+  const cold = useColdMode();
   const [days, setDays] = useState(7);
   const [daysOk, setDaysOk] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -431,8 +454,8 @@ function ScanPanel({ profiles, defaultKey, onClose }: { profiles: Profile[]; def
     if (!p) return;
     setBusy(true);
     try {
-      await startScan(p, { days });
-      toast.info(`Scanning "${p.name}" for papers from the last ${daysLabel(days)}.`);
+      if (!(await startScan(p, { days }))) return;     // chose to wait for the night's training
+      toast.info(cold ? `Scanning "${p.name}": its next day of new PubMed papers.` : `Scanning "${p.name}" for papers from the last ${daysLabel(days)}.`);
       onClose();
     } catch (e) {
       toast.error(`Couldn't start the scan: ${errorMessage(e)}`);
@@ -448,10 +471,17 @@ function ScanPanel({ profiles, defaultKey, onClose }: { profiles: Profile[]; def
           {profiles.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </Select>
       </Field>
-      <Field label="Look back (days)">
-        <NumberInput integer min={1} max={365} value={days} onChange={setDays} onValidity={setDaysOk} />
-      </Field>
-      <p className="small muted" style={{ margin: 0 }}>Takes each topic's {SCAN_PER_TOPIC} most cited papers from that window.</p>
+      {cold ? (
+        // cold-start mode: a scan takes the interest's next PubMed day; there is no window to choose (user 12-17)
+        <p className="small muted" style={{ margin: 0 }}>Recommends the next day of new PubMed papers this {TERMS.interest} has not had yet.</p>
+      ) : (
+        <>
+          <Field label="Look back (days)">
+            <NumberInput integer min={1} max={365} value={days} onChange={setDays} onValidity={setDaysOk} />
+          </Field>
+          <p className="small muted" style={{ margin: 0 }}>Takes each topic's {SCAN_PER_TOPIC} most cited papers from that window.</p>
+        </>
+      )}
       <div className="row">
         <Button write variant="primary" icon="play" onClick={go} loading={busy} disabled={!!already || !daysOk} title={already ? 'A scan is already running for this interest' : !daysOk ? 'Days 1–365' : undefined}>
           {already ? 'Already running' : 'Start scan'}
@@ -463,15 +493,18 @@ function ScanPanel({ profiles, defaultKey, onClose }: { profiles: Profile[]; def
 }
 
 function PaperCard({
-  card, profile, alsoIn, state, expanded, focused, busy, onFocus, onToggle, onSave, onDismiss,
+  card, profile, alsoIn, state, expanded, focused, busy, onFocus, onToggle, onSave, onDismiss, cold = false,
 }: {
   card: Card; profile: Profile | undefined;
   /** Names of the other interests that gathered this same paper. */
   alsoIn: string[];
   state: CardState; expanded: boolean; focused: boolean; busy: boolean;
   onFocus: () => void; onToggle: () => void; onSave: () => void; onDismiss: () => void;
+  /** Cold-start mode: a blind card -- no score, rank, bucket, topic match or reason. */
+  cold?: boolean;
 }) {
-  const href = card.doi ? `https://doi.org/${card.doi}` : card.openalex;
+  const pmid = card.openalex.startsWith('pubmed:') ? card.openalex.slice('pubmed:'.length) : null;
+  const href = card.doi ? `https://doi.org/${card.doi}` : pmid ? `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` : card.openalex;
   const similarity = card.similarity ?? null;
   const below = card.bucket === 'low';
   const delta = profile && similarity != null ? similarity - profile.threshold : null;
@@ -483,7 +516,7 @@ function PaperCard({
       onFocus={onFocus}
       aria-label={card.title}
     >
-      <div className="paper-score" title={similarity != null ? `Similarity to the seed papers: ${fmtScore(similarity)}. ${below ? "Below this interest's threshold, so not ranked in its pool." : `Rank: top ${Math.max(1, Math.round(100 - card.score * 100))}% of this interest's pool.`}` : `Rank percentile ${Math.round(card.score * 100)}`}>
+      {cold ? <div className="paper-score" /> : <div className="paper-score" title={similarity != null ? `Similarity to the seed papers: ${fmtScore(similarity)}. ${below ? "Below this interest's threshold, so not ranked in its pool." : `Rank: top ${Math.max(1, Math.round(100 - card.score * 100))}% of this interest's pool.`}` : `Rank percentile ${Math.round(card.score * 100)}`}>
         <ScoreValue score={similarity ?? card.score} />
         {delta != null && (
           // The number alone: " vs bar" made it ~90px of unbreakable mono,
@@ -493,7 +526,7 @@ function PaperCard({
             {fmtSigned(delta)}
           </span>
         )}
-      </div>
+      </div>}
       <div className="paper-main">
         <h3 className="paper-title">
           <a href={href} target="_blank" rel="noopener noreferrer" title="Open the paper in a new tab">
@@ -505,7 +538,7 @@ function PaperCard({
           {/* Here rather than under the score: its labels ("Like your seeds")
               are ~100px of unbreakable text, which overflowed even the old
               88px score column and would cover the title in the compact one. */}
-          <BucketBadge bucket={card.bucket} />
+          {!cold && <BucketBadge bucket={card.bucket} />}
           {profile && <InterestName profile={profile} />}
           {alsoIn.length > 0 && (
             <span className="small muted" title={`Also gathered by: ${alsoIn.join(', ')}`}>
@@ -525,7 +558,7 @@ function PaperCard({
             <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={12} />
             {expanded ? 'Hide details' : 'Abstract & details'}
           </button>
-          {card.matched.length > 0 && !expanded && (
+          {!cold && card.matched.length > 0 && !expanded && (
             <span className="small muted">Matches: {card.matched.slice(0, 3).join(', ')}</span>
           )}
         </div>
@@ -533,7 +566,7 @@ function PaperCard({
           <>
             <p className="paper-abstract">{card.abstract || 'No abstract available.'}</p>
             <div className="paper-extra">
-              <div>
+              {!cold && <div>
                 <h4>Why it scored this way</h4>
                 <div className="signals">
                   <Signal label="Similarity" value={card.similarity ?? card.centroidCos} hint="Cosine similarity to the interest's seed papers (0.80 ≈ unrelated papers in the same field, 0.93+ ≈ as close as your own seeds)" />
@@ -551,12 +584,14 @@ function PaperCard({
                     ))}
                   </div>
                 )}
-              </div>
+              </div>}
               <div>
                 <h4>Identifiers</h4>
                 <div className="paper-links">
                   {card.doi ? <a href={`https://doi.org/${card.doi}`} target="_blank" rel="noopener noreferrer">DOI {card.doi} <Icon name="external" size={11} /></a> : <span className="muted">No DOI</span>}
-                  <a href={card.openalex} target="_blank" rel="noopener noreferrer">OpenAlex {card.openalex.replace(/^https?:\/\/openalex\.org\//, '')} <Icon name="external" size={11} /></a>
+                  {pmid
+                    ? <a href={`https://pubmed.ncbi.nlm.nih.gov/${pmid}/`} target="_blank" rel="noopener noreferrer">PubMed {pmid} <Icon name="external" size={11} /></a>
+                    : <a href={card.openalex} target="_blank" rel="noopener noreferrer">OpenAlex {card.openalex.replace(/^https?:\/\/openalex\.org\//, '')} <Icon name="external" size={11} /></a>}
                   {card.mesh.length > 0 && <span className="muted">MeSH: {card.mesh.join(', ')}</span>}
                 </div>
               </div>

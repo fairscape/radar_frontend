@@ -138,6 +138,7 @@ export function ThresholdHistogram({
   suggested,
   periodLabel = 'would pass',
   disabled = false,
+  hideCount = false,
 }: {
   scores: number[];
   value: number;
@@ -153,6 +154,8 @@ export function ThresholdHistogram({
   periodLabel?: string;
   /** The bar cannot be moved (a save is on its way with the value shown). */
   disabled?: boolean;
+  /** Cold-start mode: how many pass this one encoder is not said (blind labeling). */
+  hideCount?: boolean;
 }) {
   const pctOf = (v: number) => `${Math.max(0, Math.min(100, ((v - min) / (max - min)) * 100))}%`;
   const counts = useMemo(() => {
@@ -177,12 +180,12 @@ export function ThresholdHistogram({
         <span>
           Threshold <b className="mono">{value.toFixed(3)}</b>
         </span>
-        <span>
+        {!hideCount && <span>
           <b className="mono">{passing.toLocaleString()}</b> of <b className="mono">{scores.length.toLocaleString()}</b> ({pct}%) {periodLabel}
           {refPassing != null && reference != null && Math.abs(reference - value) > 0.0005 && (
             <span className="muted"> · saved {reference.toFixed(3)} passes {refPassing.toLocaleString()}</span>
           )}
-        </span>
+        </span>}
       </div>
       <div className="hist-plot">
         {seedBand && (

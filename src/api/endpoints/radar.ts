@@ -6,6 +6,7 @@ export function getDailyRadar(filters: DailyRadarFilters = {}): Promise<DailyRad
   if (filters.profile && filters.profile !== 'all') params.profile = filters.profile;
   if (filters.bucket) params.bucket = filters.bucket;
   if (filters.yearFrom) params.year_from = String(filters.yearFrom);
+  if (filters.day) params.day = filters.day;
   return apiGet<DailyRadarResponse>('/api/radar/daily', params);
 }
 
