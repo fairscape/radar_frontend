@@ -1,5 +1,5 @@
 import { prosopiaNote } from '../ui/ProsopiaTopics';
-import { useColdMode } from '../api/endpoints/coldstart';
+import { coldEncoderName, useColdMode, useColdStatus } from '../api/endpoints/coldstart';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useProfileDetail, useProfileRuns, useProfiles, useResearchers } from '../api/hooks';
 import {
@@ -205,6 +205,7 @@ export type Detail = NonNullable<ReturnType<typeof useProfileDetail>['data']>;
 
 function OverviewTab({ profile, detail, onScan, busy }: { profile: Profile; detail: Detail; onScan: () => void; busy: boolean }) {
   const cold = useColdMode();
+  const coldModels = useColdStatus().data?.models;
   const { data: runs } = useProfileRuns(profile.key, 5);
   // Trial scans from the wizard and imports share the runs table; they are
   // not scans (a backfill is). The filter read 'dry-run'; the server writes
@@ -214,7 +215,7 @@ function OverviewTab({ profile, detail, onScan, busy }: { profile: Profile; deta
     <div className="two-col">
       <Panel title="How this interest works">
         <div className="stack" style={{ fontSize: 13.5, color: 'var(--fg-2)' }}>
-          {cold ? <p>Each scan recommends one day of new PubMed papers: at first SPECTER2 scores every paper of the day by its similarity to your <b>{detail.seeds.length}</b> seed {detail.seeds.length === 1 ? 'paper' : 'papers'} and recommends the closest ones (a fixed number a day); once you have saved papers, a model trained at night on your Save and Dismiss recommends the ones it finds most likely relevant instead. The recommended papers, their labeling and the results are in the feed: <Button size="sm" icon="radar" onClick={() => goToFeedFor(profile.key)}>View in feed</Button></p> : <p>BioXplorer queries OpenAlex for <b>{detail.topics.filter((t) => t.on).length}</b> {detail.topics.filter((t) => t.on).length === 1 ? 'topic' : 'topics'} and scores each new paper by how similar it is to your <b>{detail.seeds.length}</b> seed {detail.seeds.length === 1 ? 'paper' : 'papers'}. Anything at or above <b>{fmtScore(profile.threshold)}</b> under a topic that is on reaches the feed{profile.seedSimMin != null && <>; papers at <b>{fmtScore(profile.seedSimMin)}</b> or more are as close as your own seeds</>}.</p>}
+          {cold ? <p>Each scan recommends one day of new PubMed papers: at first {coldEncoderName(coldModels)} scores every paper of the day by its similarity to your <b>{detail.seeds.length}</b> seed {detail.seeds.length === 1 ? 'paper' : 'papers'} and recommends the closest ones (a fixed number a day); once you have saved papers, a model trained at night on your Save and Dismiss recommends the ones it finds most likely relevant instead. The recommended papers, their labeling and the results are in the feed: <Button size="sm" icon="radar" onClick={() => goToFeedFor(profile.key)}>View in feed</Button></p> : <p>BioXplorer queries OpenAlex for <b>{detail.topics.filter((t) => t.on).length}</b> {detail.topics.filter((t) => t.on).length === 1 ? 'topic' : 'topics'} and scores each new paper by how similar it is to your <b>{detail.seeds.length}</b> seed {detail.seeds.length === 1 ? 'paper' : 'papers'}. Anything at or above <b>{fmtScore(profile.threshold)}</b> under a topic that is on reaches the feed{profile.seedSimMin != null && <>; papers at <b>{fmtScore(profile.seedSimMin)}</b> or more are as close as your own seeds</>}.</p>}
           <p>BioXplorer does not scan on a schedule. Press Scan now to look for new papers.</p>
           <p>{cold
             ? <>Saving or dismissing a paper in the feed is recorded below for this {TERMS.interest}. It does not change the seeds; after you label, the {TERMS.interest}'s LR model is retrained from your labels by Train now (on the feed) or at night and recommends from the next day on. Saved papers are listed under Saved and in the Vault.</>
@@ -722,6 +723,7 @@ function SavedTab({ profile }: { profile: Profile }) {
   const q = useQuery(`profiles/${profile.key}/saved`, () => listSaved(profile.key));
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const unsave = async (id: string, title: string) => {
+    if (cold) return;                // cold-start mode: labels change only in the feed, through Save labels (user 12-18)
     setBusy((b) => new Set(b).add(id));
     try {
       await saveCard(id, profile.key, false);
@@ -739,7 +741,7 @@ function SavedTab({ profile }: { profile: Profile }) {
   const papers = q.data ?? [];
   return (
     <Panel title="Saved" description={cold
-      ? "Papers you saved in this interest's feed, last saved first. Saving labels a paper as relevant and locks its day's thresholds; it does not change the seeds. To make one a seed, use Edit interest → Add from the feed."
+      ? "Papers you saved in this interest's feed, last saved first: its training data with the dismissed ones. Labels are changed only in the feed, and count once you click Save labels there. Saving does not change the seeds; to make one a seed, use Edit interest → Add from the feed."
       : "Papers you saved in this interest's feed, last saved first. Saving does not change the seeds, the scores or the threshold; to make one a seed, use Edit interest → Add from the feed."} className="panel-flush">
       <div style={{ padding: '0 18px 12px' }}>
         {q.error && !q.data && <ErrorBox compact message={errorMessage(q.error)} onRetry={q.refresh} />}
@@ -759,7 +761,8 @@ function SavedTab({ profile }: { profile: Profile }) {
                   </td>
                   <td className="small">{fmtRelative(p.saved_at)}</td>
                   <td className="r">
-                    <Button write size="sm" variant="ghost" loading={busy.has(p.id)} disabled={busy.has(p.id)} onClick={() => void unsave(p.id, p.title || p.id)} title="Take it off this list; it stays in the Vault">Unsave</Button>
+                    {/* cold-start mode: labels change only in the feed, through Save labels (user 12-18) */}
+                    {!cold && <Button write size="sm" variant="ghost" loading={busy.has(p.id)} disabled={busy.has(p.id)} onClick={() => void unsave(p.id, p.title || p.id)} title="Take it off this list; it stays in the Vault">Unsave</Button>}
                   </td>
                 </tr>
               ))}

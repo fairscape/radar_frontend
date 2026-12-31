@@ -840,3 +840,20 @@ a.btn:hover { text-decoration: none; }
 .doc-page p, .doc-page ul { margin: 0 0 12px; line-height: 1.6; }
 .doc-page ul { padding-left: 20px; }
 .doc-page .lede { font-size: 16px; color: var(--fg-2); }
+
+/* cold-start mode: Save labels (user 12-18) */
+.cold-save-labels { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+/* cold-start mode: only the interest and the buttons; four columns left Cancel outside the box (user 12-18) */
+.scan-popover.cold { grid-template-columns: minmax(160px, 1fr) auto; }
+.scan-popover.cold > .row { grid-column: auto; }
+/* cold-start mode: Reclassify (user 12-18) */
+.reclassify { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+/* Reclassify tables fit the panel: full titles wrap over lines; the other columns keep a fixed width (user 12-18) */
+.reclassify .table { table-layout: fixed; width: 100%; }
+.reclassify .table td:first-child .truncate { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.reclassify .table th:not(:first-child), .reclassify .table td:not(:first-child) { white-space: nowrap; }
+.reclassify .table.rc-list th:nth-child(2) { width: 120px; }
+.reclassify .table.rc-list th:nth-child(3) { width: 100px; }
+.reclassify .table.rc-list th:nth-child(4) { width: 150px; }
+.reclassify .table.rc-others th:nth-child(2) { width: 100px; }
+.reclassify .table td:last-child .muted { white-space: normal; }

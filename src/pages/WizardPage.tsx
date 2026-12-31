@@ -41,7 +41,7 @@ import { useOpenAlexPaused } from '../lib/openalex';
 import { displayTitle, isUnmatched, noteNewVersions, noteUnmatchedImport, noteUnmatchedUploads, openAlexStopped, sameTitleTag, seedKeys, workId } from '../lib/unmatched';
 import { notifyEmptyDrop } from '../lib/dropHint';
 import { setSeedImport, useSeedImport } from '../lib/seedImports';
-import { isColdMode, useColdMode, useColdStatus } from '../api/endpoints/coldstart';
+import { coldEncoderName, isColdMode, useColdMode, useColdStatus } from '../api/endpoints/coldstart';
 import type { ProsopiaImportResult } from '../types/prosopia';
 import { Button, Callout, EmptyState, ErrorBox, Field, Icon, IconButton, Input, LoadingRows, Panel, Select, confirmDialog, useAction, useClearOnChange } from '../ui';
 import { Link } from '../ui/Link';
@@ -1628,7 +1628,7 @@ function StepThreshold({ state }: { state: DraftState }) {
 
 /**
  * Cold-start mode, step 3 (user 2026-12-14; top N since 12-17 evening): nothing to set. Saving recommends the day's
- * N papers closest to the seeds (SPECTER2, nearest seed); once the interest has saved papers, a model trained at night
+ * N papers closest to the seeds (the encoder in use, GTE-Large since 12-31; nearest seed); once the interest has saved papers, a model trained at night
  * recommends the following days' N most probable instead (no threshold, as in Tim Clark's review). Nothing is scored
  * here: the list is made by the save and labeled blind.
  */
@@ -1665,7 +1665,7 @@ function StepColdSave({ state }: { state: DraftState }) {
   if (!cold) return null;
 
   return (
-    <Panel title="Step 3 · Save" description={`Saving recommends the ${n} new PubMed papers of ${day ?? 'the latest complete day'} closest to your seeds (SPECTER2, cosine to the nearest seed). Each Scan now then recommends the next day's ${n}. Once you have saved papers, a model trained at night on your Save and Dismiss picks each new day's ${n} instead. The papers appear in the feed shuffled and without scores, for you to label with Save (interested) or Dismiss (not interested).`}>
+    <Panel title="Step 3 · Save" description={`Saving recommends the ${n} new PubMed papers of ${day ?? 'the latest complete day'} closest to your seeds (${coldEncoderName(status?.models)}, cosine to the nearest seed). Each Scan now then recommends the next day's ${n}. Once you have saved papers, a model trained at night on your Save and Dismiss picks each new day's ${n} instead. The papers appear in the feed shuffled and without scores, for you to label with Save (interested) or Dismiss (not interested).`}>
       {save.error && <div style={{ marginTop: 12 }}><ErrorBox compact title="Couldn't save" message={save.error} /></div>}
       {saveJob && saving && <div style={{ marginTop: 12 }}><JobProgress job={saveJob} /></div>}
       {saveJob?.status === 'error' && (

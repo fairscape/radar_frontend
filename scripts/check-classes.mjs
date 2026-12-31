@@ -92,6 +92,7 @@ const NO_REFRESH = {
   generateTerms: 'an unsaved preview; saveTerms refreshes',
   saveCard: 'FeedPage.act refreshes (and must not refetch the list under the reader)',
   dismissCard: 'FeedPage.act refreshes',
+  saveColdLabels: 'lib/coldDrafts.saveDrafts refreshes the feed, Vault, profiles and cold results once for all interests',
   candidateScores: 'computes and returns',
   gatherNow: 'lib/jobs.startScan refreshes, and again when it finishes',
   backfill: 'lib/jobs.startBackfill refreshes, and again when it finishes',

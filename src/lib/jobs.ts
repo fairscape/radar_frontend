@@ -21,6 +21,7 @@ import { invalidate } from './query';
 import { toast } from './toast';
 import { getColdResults, isColdMode } from '../api/endpoints/coldstart';
 import { confirmDialog } from '../ui';
+import { resolveDrafts } from './coldDrafts';
 
 export type JobKind = 'scan' | 'dryrun' | 'import';
 export type JobStatus = 'running' | 'done' | 'error';
@@ -455,6 +456,8 @@ export async function startScan(
   profile: { key: string; name: string },
   opts: { days: number },
 ): Promise<Job | null> {
+  // cold-start mode: unsaved labels are saved or dropped first (user 12-18), then the scan's own checks
+  if (isColdMode() && !(await resolveDrafts('scan'))) return null;
   if (isColdMode() && !(await coldScanCheck(profile))) return null;
   const { run_id } = await gatherNow(profile.key, opts);
   invalidate(`profiles/${profile.key}/runs`);

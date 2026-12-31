@@ -549,7 +549,9 @@ interface ConfirmRequest {
   body: ReactNode;
   confirmLabel?: string;
   danger?: boolean;
-  resolve: (ok: boolean) => void;
+  /** a third button between Cancel and Confirm (saveDiscardDialog's "leave without saving"); answers 'alt' */
+  altLabel?: string;
+  resolve: (ok: boolean | 'alt') => void;
 }
 
 let pending: ConfirmRequest | null = null;
@@ -561,7 +563,19 @@ export function confirmDialog(req: Omit<ConfirmRequest, 'resolve'>): Promise<boo
     // first promise never settled: its handler simply never ran. It is
     // answered "no" instead, so that click reads as cancelled.
     pending?.resolve(false);
-    pending = { ...req, resolve };
+    pending = { ...req, resolve: (v) => resolve(v === true) };
+    confirmListeners.forEach((l) => l());
+  });
+}
+
+/** Save / leave without saving / cancel (cold-start mode's unsaved labels, user 12-18). */
+export function saveDiscardDialog(req: { title: string; body: ReactNode; saveLabel: string; discardLabel: string }): Promise<'save' | 'discard' | 'cancel'> {
+  return new Promise((resolve) => {
+    pending?.resolve(false);
+    pending = {
+      title: req.title, body: req.body, confirmLabel: req.saveLabel, altLabel: req.discardLabel,
+      resolve: (v) => resolve(v === true ? 'save' : v === 'alt' ? 'discard' : 'cancel'),
+    };
     confirmListeners.forEach((l) => l());
   });
 }
@@ -575,7 +589,7 @@ export function ConfirmHost() {
     () => pending,
     () => null,
   );
-  const settle = useCallback((ok: boolean) => {
+  const settle = useCallback((ok: boolean | 'alt') => {
     const r = pending;
     pending = null;
     // A double click's second click landed on whatever lay under the
@@ -600,6 +614,7 @@ export function ConfirmHost() {
         <>
           {/* Enter on a destructive question cancels: Delete then Enter deleted. */}
           <Button onClick={() => settle(false)} autoFocus={!!req.danger}>Cancel</Button>
+          {req.altLabel && <Button variant="danger" onClick={() => settle('alt')}>{req.altLabel}</Button>}
           <Button variant={req.danger ? 'danger' : 'primary'} onClick={() => settle(true)} autoFocus={!req.danger}>
             {req.confirmLabel ?? 'Confirm'}
           </Button>

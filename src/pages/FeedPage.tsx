@@ -15,6 +15,7 @@ import { BucketBadge, InterestName, ScoreValue } from '../ui/domain';
 import { AddInterestCards } from './HomePage';
 import { ColdPanel } from './ColdPanel';
 import { useColdMode } from '../api/endpoints/coldstart';
+import { forgetJustSaved, justSavedState, resolveDrafts, saveDrafts, setDraft, setDraftNames, useColdDrafts } from '../lib/coldDrafts';
 
 type BucketFilter = 'all' | Bucket;
 
@@ -41,8 +42,9 @@ export function FeedPage() {
   // Cold-start mode: the feed is each interest's newest day; an earlier day of one interest is shown by date.
   const [dayParam, setDayParam] = useSearchParam('day');
   const coldDay = cold && profFilter !== 'all' && dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? dayParam : null;
-  const setProfFilter = (v: string) => { setDayParam(null); setInterestParam(v === 'all' ? null : v); };
-  const showColdDay = (key: string, day: string | null) => { setInterestParam(key); setDayParam(day); };
+  // cold-start mode: moving to another interest or day asks about unsaved labels first (user 12-18)
+  const setProfFilter = (v: string) => { void resolveDrafts('day').then((go) => { if (go) { setDayParam(null); setInterestParam(v === 'all' ? null : v); } }); };
+  const showColdDay = (key: string, day: string | null) => { void resolveDrafts('day').then((go) => { if (go) { setInterestParam(key); setDayParam(day); } }); };
   const setBucket = (v: BucketFilter) => setBucketParam(v === 'all' ? null : v);
   const setYearFrom = (v: number | null) => setSinceParam(v == null ? null : String(v));
   const [showTriaged, setShowTriaged] = useState(false);
@@ -125,11 +127,26 @@ export function FeedPage() {
   // per-card `state` replaces `states[id]`, which held whichever interest
   // was iterated last; `states` is only the fallback for an older backend.
   const keyOf = (c: Card) => `${c.profile}\u0000${c.id}`;
-  const stateOf = (c: Card): CardState => {
+  // Cold-start mode (user 12-18): a label is a draft until Save labels; the card shows the draft over the server's.
+  const coldDrafts = useColdDrafts();
+  const serverStateOf = (c: Card): CardState => {
     const k = keyOf(c);
     if (k in overrides) return overrides[k];
+    const js = cold ? justSavedState(k) : undefined;
+    if (js !== undefined) return js;
     return c.state !== undefined ? c.state ?? null : data?.states[c.id] ?? null;
   };
+  const stateOf = (c: Card): CardState => {
+    const d = cold ? coldDrafts.get(keyOf(c)) : undefined;
+    return d ? d.state : serverStateOf(c);
+  };
+  const names = useMemo(() => Object.fromEntries((profiles ?? []).map((p) => [p.key, p.name])), [profiles]);
+  useEffect(() => { setDraftNames(names); }, [names]);
+  const [savingLabels, setSavingLabels] = useState(false);
+  async function saveLabels() {
+    setSavingLabels(true);
+    try { await saveDrafts(names); } finally { setSavingLabels(false); }
+  }
   const visible = showTriaged ? cards : cards.filter((c) => stateOf(c) === null);
   const triagedCount = cards.length - cards.filter((c) => stateOf(c) === null).length;
   // The papers left to review, with this page's own Save/Dismiss counted:
@@ -169,6 +186,11 @@ export function FeedPage() {
   // what this tab did: its overrides held "Saved" over a dismiss made in
   // another tab for good, and the undo then sent the wrong toggle.
   useEffect(() => {
+    // the feed's fresh read: drop the just-saved labels it shows now (a read already on its way keeps the rest)
+    if (cold) {
+      const server = new Map((data?.cards ?? []).map((c) => [keyOf(c), c.state !== undefined ? c.state ?? null : data?.states[c.id] ?? null] as const));
+      forgetJustSaved((k) => server.get(k));
+    }
     setOverrides((o) => {
       const kept = Object.fromEntries(Object.entries(o).filter(([k]) => inFlight.current.has(k)));
       return Object.keys(kept).length === Object.keys(o).length ? o : kept;
@@ -178,6 +200,12 @@ export function FeedPage() {
     const k = keyOf(card);
     // The keys (s, x) as well as the buttons: a view-only tab (W.A).
     if (!canEdit()) { toast.info(VIEW_ONLY_TEXT); return; }
+    if (cold) {
+      // a draft only: written by Save labels (user 12-18)
+      const prevC = stateOf(card);
+      setDraft(card.profile, card.id, prevC === target ? null : target, serverStateOf(card));
+      return;
+    }
     if (inFlight.current.has(k)) return;
     inFlight.current.add(k);
     const prev = stateOf(card);
@@ -341,11 +369,25 @@ export function FeedPage() {
             </span>
           </div>
 
+          {cold && (
+            <div className="cold-save-labels">
+              <Button write variant="primary" size="sm" icon="check" onClick={() => void saveLabels()} loading={savingLabels}
+                disabled={coldDrafts.size === 0}
+                title={coldDrafts.size ? 'Save your labels: they become this interest\'s training data' : 'No unsaved labels'}>
+                Save labels{coldDrafts.size ? ` (${coldDrafts.size})` : ''}
+              </Button>
+              <span className="muted">
+                {coldDrafts.size
+                  ? `${plural(coldDrafts.size, 'label')} not saved yet. Only saved labels train the model (Train now, or at night).`
+                  : 'Labels you give are drafts until you click Save labels; only saved labels train the model.'}
+              </span>
+            </div>
+          )}
           {cold && <ColdPanel interests={profFilter === 'all' ? live : live.filter((p) => p.key === profFilter)} shownDay={coldDay} onShowDay={showColdDay} />}
           {coldDay && (
             <Callout tone="info">
               Showing the papers recommended on {coldDay}{data && data.cards.length === 0 ? ' (none: this interest had no recommendation that day)' : ''}. Labels here count like any other.{' '}
-              <Button size="sm" variant="ghost" onClick={() => setDayParam(null)}>Back to the newest day</Button>
+              <Button size="sm" variant="ghost" onClick={() => void resolveDrafts('day').then((go) => { if (go) setDayParam(null); })}>Back to the newest day</Button>
             </Callout>
           )}
 
@@ -400,6 +442,7 @@ export function FeedPage() {
                   onSave={() => act(c, 'saved')}
                   onDismiss={() => act(c, 'dismissed')}
                   cold={cold}
+                  unsaved={cold && coldDrafts.has(keyOf(c))}
                 />
               );
             })}
@@ -465,16 +508,14 @@ function ScanPanel({ profiles, defaultKey, onClose }: { profiles: Profile[]; def
   }
 
   return (
-    <div className="scan-popover" role="group" aria-label="Scan now">
+    <div className={`scan-popover${cold ? ' cold' : ''}`} role="group" aria-label="Scan now">
       <Field label={TERMS.Interest}>
         <Select value={key} onChange={(e) => setKey(e.target.value)}>
           {profiles.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </Select>
       </Field>
-      {cold ? (
-        // cold-start mode: a scan takes the interest's next PubMed day; there is no window to choose (user 12-17)
-        <p className="small muted" style={{ margin: 0 }}>Recommends the next day of new PubMed papers this {TERMS.interest} has not had yet.</p>
-      ) : (
+      {/* cold-start mode: a scan takes the interest's next PubMed day; nothing to choose (user 12-17; note removed 12-18) */}
+      {!cold && (
         <>
           <Field label="Look back (days)">
             <NumberInput integer min={1} max={365} value={days} onChange={setDays} onValidity={setDaysOk} />
@@ -493,7 +534,7 @@ function ScanPanel({ profiles, defaultKey, onClose }: { profiles: Profile[]; def
 }
 
 function PaperCard({
-  card, profile, alsoIn, state, expanded, focused, busy, onFocus, onToggle, onSave, onDismiss, cold = false,
+  card, profile, alsoIn, state, expanded, focused, busy, onFocus, onToggle, onSave, onDismiss, cold = false, unsaved = false,
 }: {
   card: Card; profile: Profile | undefined;
   /** Names of the other interests that gathered this same paper. */
@@ -502,6 +543,8 @@ function PaperCard({
   onFocus: () => void; onToggle: () => void; onSave: () => void; onDismiss: () => void;
   /** Cold-start mode: a blind card -- no score, rank, bucket, topic match or reason. */
   cold?: boolean;
+  /** Cold-start mode: its label is a draft, not saved yet (Save labels). */
+  unsaved?: boolean;
 }) {
   const pmid = card.openalex.startsWith('pubmed:') ? card.openalex.slice('pubmed:'.length) : null;
   const href = card.doi ? `https://doi.org/${card.doi}` : pmid ? `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` : card.openalex;
@@ -600,6 +643,7 @@ function PaperCard({
         )}
       </div>
       <div className="paper-actions">
+        {unsaved && <Badge tone="warn" title="This label is not saved yet: Save labels makes it training data">Not saved yet</Badge>}
         <Button write size="sm" icon={state === 'saved' ? 'check' : 'bookmark'} className={state === 'saved' ? 'on-saved' : ''} onClick={onSave} loading={busy} aria-pressed={state === 'saved'} title={state === 'saved' ? 'Click to un-save' : 'Keep this paper (S)'}>
           {state === 'saved' ? 'Saved' : 'Save'}
         </Button>
